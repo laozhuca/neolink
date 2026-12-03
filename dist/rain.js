@@ -14,7 +14,7 @@ const ink = atlas.getContext('2d');
 ink.font = 'bold 21px "Noto Sans Mono CJK JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", monospace';
 ink.textAlign = 'center';
 ink.textBaseline = 'middle';
-['#70dc88', '#c5f7d3'].forEach((color, tone) => {
+['#5cda84', '#bbffdb'].forEach((color, tone) => {
   ink.fillStyle = color;
   ink.shadowColor = '#36da60';
   ink.shadowBlur = 3;
@@ -27,31 +27,30 @@ ink.textBaseline = 'middle';
   });
 });
 
-let streams = [];
+const holdTime = 1.4;
+const fadeTime = 1.8;
+let columns = [];
 let width, height, rowHeight;
 let lastTime = 0;
 let animation;
 
-function makeStream(x, firstRow, length) {
-  const light = random(0.48, 0.92);
-  const blankChance = random(0.03, 0.25);
-  const cells = Array.from({length}, () => {
-    if (Math.random() < blankChance) return null;
-    return {
-      glyph: Math.floor(random(0, symbols.length)),
-      light: light * random(0.65, 1),
-      bright: Math.random() < 0.035,
-      switchIn: Math.random() < 0.22 ? random(0.2, 3) : Infinity
-    };
-  });
+function makeColumn(x, rows) {
+  const speed = random(7, 15);
+  const period = Math.max(rows / speed, random(6, 16));
   return {
-    x, firstRow, cells,
-    speed: random(4, 9),
-    fadePhase: random(0, 2 * Math.PI),
-    fadeRate: random(0.18, 0.46),
-    cycle: length + random(8, 30),
-    phase: random(0, length + 8)
+    x, speed, period, elapsed: random(0, period),
+    blankChance: random(0.12, 0.42),
+    cells: Array.from({length: rows}, () => ({pass: null}))
   };
+}
+
+function startCell(cell, pass, blankChance) {
+  cell.pass = pass;
+  cell.blank = Math.random() < blankChance;
+  cell.glyph = Math.floor(random(0, symbols.length));
+  cell.light = random(0.85, 1);
+  cell.switchInterval = Math.random() < 0.5 ? random(0.2, 0.42) : Infinity;
+  cell.nextSwitch = cell.switchInterval;
 }
 
 function resize() {
@@ -64,17 +63,11 @@ function resize() {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  rowHeight = Math.max(21, Math.min(34, height / 26));
-  const rowCount = Math.ceil(height / rowHeight);
-  streams = [];
+  rowHeight = Math.max(21, Math.min(40, height / 25.5));
+  const rows = Math.ceil(height / rowHeight);
+  columns = [];
   for (let x = 0; x < width; x += rowHeight * 0.47) {
-    if (Math.random() < 0.24) continue;
-    let row = Math.floor(random(-16, 8));
-    while (row < rowCount) {
-      const length = Math.floor(random(4, 22));
-      streams.push(makeStream(x, row, length));
-      row += length + Math.floor(random(4, 17));
-    }
+    columns.push(makeColumn(x, rows));
   }
   draw(0);
 }
@@ -84,34 +77,41 @@ function draw(delta) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
   const glyphWidth = rowHeight * tileWidth / tileHeight;
-  for (const stream of streams) {
-    // Only the light travels. The cells and the gaps keep their positions.
-    stream.phase = (stream.phase + delta * stream.speed) % stream.cycle;
-    stream.fadePhase = (stream.fadePhase + delta * stream.fadeRate) % (2 * Math.PI);
-    const strength = Math.min(1, 0.78 + 0.54 * Math.cos(stream.fadePhase));
-    for (let i = 0; i < stream.cells.length; i++) {
-      const cell = stream.cells[i];
-      if (!cell) continue;
-      const y = (stream.firstRow + i) * rowHeight;
-      if (y + rowHeight <= 0 || y >= height) continue;
-      cell.switchIn -= delta;
-      if (cell.switchIn <= 0) {
+  for (const column of columns) {
+    column.elapsed += delta;
+    for (let row = 0; row < column.cells.length; row++) {
+      // Each row lights up a little later than its neighbor above it.
+      const time = column.elapsed - row / column.speed;
+      const pass = Math.floor(time / column.period);
+      const age = time - pass * column.period;
+      if (age >= holdTime + fadeTime) continue;
+
+      const cell = column.cells[row];
+      if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
+      if (cell.blank) continue;
+      if (age >= cell.nextSwitch) {
         cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
-        cell.switchIn = random(0.6, 3);
+        cell.nextSwitch = age + cell.switchInterval;
       }
-      const distance = stream.phase - i;
-      const glow = Math.max(0, 1 - Math.abs(distance) / (distance < 0 ? 1 : 3));
-      const baseLight = cell.bright ? 0.97 : cell.light;
-      ctx.globalAlpha = strength * (baseLight + (1 - baseLight) * glow);
-      const tone = cell.bright || glow > 0.8 ? tileHeight : 0;
-      ctx.drawImage(atlas, cell.glyph * tileWidth, tone, tileWidth, tileHeight,
-        stream.x - glyphWidth / 2, y, glyphWidth, rowHeight);
+      const fade = Math.max(0, (age - holdTime) / fadeTime);
+      ctx.globalAlpha = cell.light * (1 - fade * fade);
+      const x = column.x - glyphWidth / 2;
+      const y = row * rowHeight;
+      ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight,
+        x, y, glyphWidth, rowHeight);
+
+      // A brief pale leading edge settles into the green body of the stream.
+      if (age < 0.18) {
+        ctx.globalAlpha = 1 - age / 0.18;
+        ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight,
+          x, y, glyphWidth, rowHeight);
+      }
     }
   }
 }
 
 function tick(time) {
-  if (time - lastTime >= 40) {
+  if (time - lastTime >= 1000 / 60 - 1) {
     draw(Math.min((time - lastTime) / 1000, 0.12));
     lastTime = time;
   }
