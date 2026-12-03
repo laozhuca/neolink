@@ -1,4 +1,4 @@
-import './rain.js?v=9';
+import {setRainActive} from './rain.js?v=10';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -6,7 +6,10 @@ const form = input.form;
 const cursor = document.querySelector('#cursor');
 const measure = document.querySelector('#measure');
 let worker;
-let busy = false;
+function setBusy(active) {
+  reply.setAttribute('aria-busy', String(active));
+  setRainActive(active);
+}
 
 function positionCursor() {
   measure.textContent = input.value.slice(0, input.selectionEnd);
@@ -39,8 +42,8 @@ document.addEventListener('keydown', event => {
 });
 
 function finish(text) {
-  busy = false;
   reply.textContent = text;
+  setBusy(false);
   reply.scrollTop = 0;
   if (document.hasFocus() && isPageBackground(document.activeElement) && window.getSelection()?.isCollapsed) {
     focusPrompt();
@@ -49,14 +52,13 @@ function finish(text) {
 form.addEventListener('submit', event => {
   event.preventDefault();
   const text = input.value.trim();
-  if (!text || busy) return;
+  if (!text || reply.getAttribute('aria-busy') === 'true') return;
   try {
     if (!worker) {
-      worker = new Worker(new URL('./model.js?v=4', import.meta.url), {type: 'module'});
+      worker = new Worker(new URL('./model.js?v=5', import.meta.url), {type: 'module'});
       worker.onmessage = ({data}) => {
-        if (data.status) reply.textContent = data.status;
-        else if (data.error) finish('Could not generate a reply. ' + data.error);
-        else finish(data.answer);
+        if (data.error) finish('Could not generate a reply. ' + data.error);
+        else if (typeof data.answer === 'string') finish(data.answer);
       };
       worker.onerror = event => {
         worker.terminate();
@@ -64,8 +66,8 @@ form.addEventListener('submit', event => {
         finish(event.message || 'The model stopped. Please try again.');
       };
     }
-    busy = true;
-    reply.textContent = '…';
+    setBusy(true);
+    reply.textContent = '';
     worker.postMessage([{role: 'user', content: text}]);
     input.value = '';
     positionCursor();

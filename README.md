@@ -1,6 +1,6 @@
 # NeoLink
 
-A minimal Matrix-inspired chat. Green code falls across a black screen. Type at the blinking cursor at the top and press Enter or the mobile keyboard’s Send key. Only the latest reply appears at the bottom. Each message starts with fresh context.
+A minimal Matrix-inspired chat. Green code falls while the local model loads or prepares a reply. Type at the blinking cursor at the top and press Enter or the mobile keyboard’s Send key. Only the latest reply appears at the bottom. Each message starts with fresh context.
 
 [Open NeoLink](https://laozhuca.github.io/neolink/)
 
