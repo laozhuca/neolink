@@ -1,4 +1,4 @@
-import './rain.js?v=7';
+import './rain.js?v=8';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -17,7 +17,7 @@ function positionCursor() {
 for (const event of ['input', 'select', 'selectionchange', 'scroll', 'focus', 'keyup', 'click']) {
   input.addEventListener(event, positionCursor);
 }
-window.addEventListener('resize', positionCursor);
+new ResizeObserver(positionCursor).observe(form);
 positionCursor();
 
 function isPageBackground(target) {
