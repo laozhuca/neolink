@@ -1,32 +1,34 @@
-const voice = 'You are the voice on a forgotten terminal inside the Matrix. Write one eerie clue in 14 words or fewer. Make something ordinary behave impossibly. Leave the riddle unsolved.';
-const motifs = [
-  ['mirror', 'Your reflection left the mirror. Why is the glass still warm?'],
-  ['payphone', 'The payphone takes coins minted tomorrow. You have exact change.'],
-  ['elevator', 'The elevator remembers a floor they deleted.'],
-  ['clock', 'You unplugged the clock. Something behind the wall kept ticking.'],
-  ['cat', 'The second cat casts the first one’s shadow.'],
-  ['key', 'The key fits the sound of the lock turning.'],
-  ['screen', 'Who wiped the fingerprints from inside your screen?'],
-  ['printer', 'The printer jams on the page where you wake up.']
+const voice = 'You write the last line of riddles from inside the Matrix. End each fragment with one eerie question, eight words or fewer. Leave the mystery open.';
+const fragments = [
+  ['Your reflection left the mirror.', 'Why is the glass still warm?'],
+  ['The payphone takes coins minted tomorrow.', 'Who gave you exact change?'],
+  ['The elevator remembers a deleted floor.', 'Who pressed the button from inside?'],
+  ['You unplugged the clock.', 'What keeps ticking behind the wall?'],
+  ['Two cats passed. One shadow stayed.', 'Which one did you see yesterday?'],
+  ['The key turns before your hand does.', 'Who heard the lock tomorrow?'],
+  ['A handprint clouds the dark screen.', 'Who touched it from inside?'],
+  ['The printer jams on your name.', 'Who sent the next page?']
 ];
 
 let generator;
-let lastMotif = Math.floor(Math.random() * motifs.length);
+let lastFragment = Math.floor(Math.random() * fragments.length);
 
 async function makeReply(signal) {
   // Step to a different image on every turn, even for the same signal.
-  lastMotif = (lastMotif + 1 + Math.floor(Math.random() * (motifs.length - 1))) % motifs.length;
-  const [image, backup] = motifs[lastMotif];
+  lastFragment = (lastFragment + 1 + Math.floor(Math.random() * (fragments.length - 1))) % fragments.length;
+  const [opening, ending] = fragments[lastFragment];
   const result = await generator([
     {role: 'system', content: voice},
-    {role: 'user', content: 'Signal: What time is it?\nImage: watch'},
-    {role: 'assistant', content: 'Your watch has two hands. Whose wrist is it holding?'},
-    {role: 'user', content: `Signal: ${signal}\nImage: ${image}\nReturn only the clue, using the image.`}
-  ], {max_new_tokens: 28, do_sample: true, temperature: 0.8, top_p: 0.9});
-  const text = result[0].generated_text.at(-1).content.trim().replace(/^["“]|["”]$/g, '');
-  // Keep a complete transmission when the small model rambles or trails off.
-  const line = text.match(/^[^\n.!?]+[.!?]+(?:\s+[^\n.!?]+[.!?]+)?/)?.[0].trim() || '';
-  return line.toLowerCase().includes(image) && line.split(/\s+/).length <= 14 ? line : backup;
+    {role: 'user', content: 'Signal: Hello?\nFragment: The line went dead.'},
+    {role: 'assistant', content: 'Who is breathing on the other end?'},
+    {role: 'user', content: `Signal: ${signal}\nFragment: ${opening}\nWrite only the final question.`}
+  ], {max_new_tokens: 20, do_sample: true, temperature: 0.8, top_p: 0.9});
+  const text = result[0].generated_text.at(-1).content.trim();
+  const question = text.match(/^(?:who|whose|what|when|where|why|how|which)\b[^.!?\n]*\?/i)?.[0];
+  if (question && (opening + ' ' + question).split(/\s+/).length <= 14) {
+    return opening + ' ' + question;
+  }
+  return opening + ' ' + ending;
 }
 
 self.onmessage = async ({data: messages}) => {
