@@ -1,4 +1,4 @@
-import './rain.js?v=4';
+import './rain.js?v=7';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
