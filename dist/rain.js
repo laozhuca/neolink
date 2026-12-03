@@ -27,51 +27,54 @@ ink.textBaseline = 'middle';
   });
 });
 
-let columns = [];
-let width, height, rowHeight, rowCount;
+let streams = [];
+let width, height, rowHeight;
 let lastTime = 0;
 let animation;
 
-function newStreak(head) {
+function makeStream(x, firstRow, length) {
+  const light = random(0.48, 0.92);
+  const blankChance = random(0.03, 0.25);
+  const cells = Array.from({length}, () => {
+    if (Math.random() < blankChance) return null;
+    return {
+      glyph: Math.floor(random(0, symbols.length)),
+      light: light * random(0.65, 1),
+      bright: Math.random() < 0.035,
+      switchIn: Math.random() < 0.22 ? random(0.2, 3) : Infinity
+    };
+  });
   return {
-    head,
-    length: Math.round(random(5, 24)),
-    gap: Math.round(random(4, 28)),
-    light: random(0.63, 1),
-    paleTip: Math.random() < 0.2
-  };
-}
-
-function makeColumn(x) {
-  // Seed earlier passes as well, so even the still frame shows a full field.
-  const streaks = [];
-  let head = rowCount + random(0, 24);
-  do {
-    const streak = newStreak(head);
-    streaks.push(streak);
-    head -= streak.length + streak.gap;
-  } while (streaks[streaks.length - 1].head > 0);
-  streaks.reverse();
-  return {
-    x, streaks, speed: random(5, 14),
-    cells: Array.from({length: rowCount}, () => ({
-      glyph: Math.floor(Math.random() * symbols.length), light: random(0.79, 1)
-    }))
+    x, firstRow, cells,
+    speed: random(4, 9),
+    fadePhase: random(0, 2 * Math.PI),
+    fadeRate: random(0.18, 0.46),
+    cycle: length + random(8, 30),
+    phase: random(0, length + 8)
   };
 }
 
 function resize() {
-  width = canvas.clientWidth;
-  height = canvas.clientHeight;
   const ratio = Math.min(devicePixelRatio, 2);
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  if (width === w && height === h && canvas.width === Math.round(w * ratio)) return;
+  width = w;
+  height = h;
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   rowHeight = Math.max(21, Math.min(34, height / 26));
-  rowCount = Math.ceil(height / rowHeight);
-  columns = [];
+  const rowCount = Math.ceil(height / rowHeight);
+  streams = [];
   for (let x = 0; x < width; x += rowHeight * 0.47) {
-    if (Math.random() < 0.83) columns.push(makeColumn(x));
+    if (Math.random() < 0.24) continue;
+    let row = Math.floor(random(-16, 8));
+    while (row < rowCount) {
+      const length = Math.floor(random(4, 22));
+      streams.push(makeStream(x, row, length));
+      row += length + Math.floor(random(4, 17));
+    }
   }
   draw(0);
 }
@@ -81,31 +84,29 @@ function draw(delta) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
   const glyphWidth = rowHeight * tileWidth / tileHeight;
-  for (const column of columns) {
-    const {streaks, cells} = column;
-    for (const streak of streaks) {
-      const previousHead = Math.floor(streak.head);
-      streak.head += delta * column.speed;
-      const head = Math.floor(streak.head);
-      for (let row = Math.max(0, head - streak.length + 1); row <= Math.min(rowCount - 1, head); row++) {
-        const cell = cells[row];
-        if (row > previousHead || Math.random() < delta * 0.6) {
-          cell.glyph = Math.floor(Math.random() * symbols.length);
-        }
-        const distance = streak.head - row;
-        const fade = Math.min(1, (streak.length - distance) / (streak.length * 0.42));
-        const tip = streak.paleTip && head === row;
-        ctx.globalAlpha = fade * (tip ? 1 : streak.light * cell.light);
-        ctx.drawImage(atlas, cell.glyph * tileWidth, tip ? tileHeight : 0, tileWidth, tileHeight,
-          column.x - glyphWidth / 2, row * rowHeight, glyphWidth, rowHeight);
+  for (const stream of streams) {
+    // Only the light travels. The cells and the gaps keep their positions.
+    stream.phase = (stream.phase + delta * stream.speed) % stream.cycle;
+    stream.fadePhase = (stream.fadePhase + delta * stream.fadeRate) % (2 * Math.PI);
+    const strength = Math.min(1, 0.78 + 0.54 * Math.cos(stream.fadePhase));
+    for (let i = 0; i < stream.cells.length; i++) {
+      const cell = stream.cells[i];
+      if (!cell) continue;
+      const y = (stream.firstRow + i) * rowHeight;
+      if (y + rowHeight <= 0 || y >= height) continue;
+      cell.switchIn -= delta;
+      if (cell.switchIn <= 0) {
+        cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
+        cell.switchIn = random(0.6, 3);
       }
+      const distance = stream.phase - i;
+      const glow = Math.max(0, 1 - Math.abs(distance) / (distance < 0 ? 1 : 3));
+      const baseLight = cell.bright ? 0.97 : cell.light;
+      ctx.globalAlpha = strength * (baseLight + (1 - baseLight) * glow);
+      const tone = cell.bright || glow > 0.8 ? tileHeight : 0;
+      ctx.drawImage(atlas, cell.glyph * tileWidth, tone, tileWidth, tileHeight,
+        stream.x - glyphWidth / 2, y, glyphWidth, rowHeight);
     }
-    const newest = streaks[0];
-    if (newest.head >= newest.length + newest.gap) {
-      streaks.unshift(newStreak(newest.head - newest.length - newest.gap));
-    }
-    const oldest = streaks[streaks.length - 1];
-    if (streaks.length > 1 && oldest.head - oldest.length >= rowCount) streaks.pop();
   }
 }
 
