@@ -52,7 +52,7 @@ form.addEventListener('submit', event => {
   if (!text || busy) return;
   try {
     if (!worker) {
-      worker = new Worker(new URL('./model.js?v=3', import.meta.url), {type: 'module'});
+      worker = new Worker(new URL('./model.js?v=4', import.meta.url), {type: 'module'});
       worker.onmessage = ({data}) => {
         if (data.status) reply.textContent = data.status;
         else if (data.error) finish('Could not generate a reply. ' + data.error);
