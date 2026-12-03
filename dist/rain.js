@@ -11,7 +11,11 @@ const atlas = document.createElement('canvas');
 atlas.width = symbols.length * tileWidth;
 atlas.height = tileHeight * 2;
 const ink = atlas.getContext('2d');
-ink.font = 'bold 21px "Noto Sans Mono CJK JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", monospace';
+const root = document.documentElement;
+const type = getComputedStyle(root);
+const atlasFontSize = 21;
+const stretchY = Number(type.getPropertyValue('--rain-stretch-y'));
+ink.font = `${type.fontWeight} ${atlasFontSize}px ${type.fontFamily}`;
 ink.textAlign = 'center';
 ink.textBaseline = 'middle';
 ['#5cda84', '#bbffdb'].forEach((color, tone) => {
@@ -21,7 +25,7 @@ ink.textBaseline = 'middle';
   symbols.forEach((glyph, i) => {
     ink.save();
     ink.translate((i + 0.5) * tileWidth, (tone + 0.5) * tileHeight);
-    ink.scale(i % 3 === 0 ? -1 : 1, 1.25);
+    ink.scale(i % 3 === 0 ? -1 : 1, stretchY);
     ink.fillText(glyph, 0, 0, 15);
     ink.restore();
   });
@@ -64,6 +68,7 @@ function resize() {
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   rowHeight = Math.max(21, Math.min(40, height / 25.5));
+  root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
   const rows = Math.ceil(height / rowHeight);
   columns = [];
   for (let x = 0; x < width; x += rowHeight * 0.47) {
