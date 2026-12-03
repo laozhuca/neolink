@@ -10,7 +10,7 @@ function reset(){worker?.terminate();worker=null;history=[];log.replaceChildren(
 function failure(detail){setBusy(false);history.pop();status.textContent='Model unavailable';add('SYSTEM','Could not run the model. '+detail+' You can resend your message to retry.');input.focus();}
 function send(value){
   if(busy||!value.trim())return;
-  if(!worker){worker=new Worker(new URL('./model.js',import.meta.url),{type:'module'});
+  if(!worker){worker=new Worker(new URL('./model.js?v=2',import.meta.url),{type:'module'});
     worker.onmessage=({data})=>{if(data.status){status.textContent=data.status;return;}if(data.error){failure(data.error);return;}
       history.push({role:'assistant',content:data.answer});add('NeoLink',data.answer);input.value='';setBusy(false);status.textContent='Local model online';input.focus();};
     worker.onerror=event=>{worker?.terminate();worker=null;failure(event.message || 'The model worker stopped.');};
