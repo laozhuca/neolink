@@ -18,10 +18,10 @@ const stretchY = Number(type.getPropertyValue('--rain-stretch-y'));
 ink.font = `${type.fontWeight} ${atlasFontSize}px ${type.fontFamily}`;
 ink.textAlign = 'center';
 ink.textBaseline = 'middle';
-['#5cda84', '#bbffdb'].forEach((color, tone) => {
+['--rain-ink', '--rain-tip'].map(name => type.getPropertyValue(name).trim()).forEach((color, tone) => {
   ink.fillStyle = color;
-  ink.shadowColor = '#36da60';
-  ink.shadowBlur = 3;
+  ink.shadowColor = type.getPropertyValue('--rain-glow').trim();
+  ink.shadowBlur = Number(type.getPropertyValue('--rain-blur'));
   symbols.forEach((glyph, i) => {
     ink.save();
     ink.translate((i + 0.5) * tileWidth, (tone + 0.5) * tileHeight);
@@ -71,7 +71,9 @@ function resize() {
   root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
   const rows = Math.ceil(height / rowHeight);
   columns = [];
-  for (let x = 0; x < width; x += rowHeight * 0.47) {
+  const pitch = rowHeight * 0.47;
+  root.style.setProperty('--rain-pitch', `${pitch}px`);
+  for (let x = 0; x < width; x += pitch) {
     columns.push(makeColumn(x, rows));
   }
   draw(0);
