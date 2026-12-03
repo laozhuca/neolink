@@ -1,34 +1,33 @@
-const voice = 'You write the last line of riddles from inside the Matrix. End each fragment with one eerie question, eight words or fewer. Leave the mystery open.';
-const fragments = [
-  ['Your reflection left the mirror.', 'Why is the glass still warm?'],
-  ['The payphone takes coins minted tomorrow.', 'Who gave you exact change?'],
-  ['The elevator remembers a deleted floor.', 'Who pressed the button from inside?'],
-  ['You unplugged the clock.', 'What keeps ticking behind the wall?'],
-  ['Two cats passed. One shadow stayed.', 'Which one did you see yesterday?'],
-  ['The key turns before your hand does.', 'Who heard the lock tomorrow?'],
-  ['A handprint clouds the dark screen.', 'Who touched it from inside?'],
-  ['The printer jams on your name.', 'Who sent the next page?']
-];
-
+const voice = 'Speak from inside the Matrix. Find the subject of the incoming message. Turn that very subject into one eerie, impossible question of at most 14 words. Reuse a concrete word from the message. Write only the question.';
+const filler = new Set('a an the to of in at by on and or i my me you your we our is are am be been do does did can could would should will have has how what which who why when where tell please about write explain give help make some it that this for with more long essay come from does into write some really very want would like something'.split(' '));
 let generator;
-let lastFragment = Math.floor(Math.random() * fragments.length);
+
+function words(text) {
+  return text.match(/[\p{L}\p{N}]+/gu) || [];
+}
 
 async function makeReply(signal) {
-  // Step to a different image on every turn, even for the same signal.
-  lastFragment = (lastFragment + 1 + Math.floor(Math.random() * (fragments.length - 1))) % fragments.length;
-  const [opening, ending] = fragments[lastFragment];
+  const tokens = words(signal);
+  const details = tokens.filter(word => !filler.has(word.toLowerCase()));
+  const topic = details.slice(-3).join(' ') || signal.trim().split(/\s+/).slice(0, 3).join(' ');
   const result = await generator([
     {role: 'system', content: voice},
-    {role: 'user', content: 'Signal: Hello?\nFragment: The line went dead.'},
-    {role: 'assistant', content: 'Who is breathing on the other end?'},
-    {role: 'user', content: `Signal: ${signal}\nFragment: ${opening}\nWrite only the final question.`}
-  ], {max_new_tokens: 20, do_sample: true, temperature: 0.8, top_p: 0.9});
+    {role: 'user', content: 'Why do trains run late?'},
+    {role: 'assistant', content: 'If the trains run late, why do their shadows arrive on time?'},
+    {role: 'user', content: 'How do I make coffee?'},
+    {role: 'assistant', content: 'Who stirred the coffee before your spoon touched the cup?'},
+    {role: 'user', content: `Message: ${signal}\nWrite a cryptic line about ${topic}. Keep its subject recognizable.`}
+  ], {max_new_tokens: 28, do_sample: true, temperature: 0.65, top_p: 0.9});
   const text = result[0].generated_text.at(-1).content.trim();
-  const question = text.match(/^(?:who|whose|what|when|where|why|how|which)\b[^.!?\n]*\?/i)?.[0];
-  if (question && (opening + ' ' + question).split(/\s+/).length <= 14) {
-    return opening + ' ' + question;
+  const line = text.match(/^[^.!?\n]+[.!?]/)?.[0];
+  const anchors = details.length ? details : tokens;
+  if (line && line.toLowerCase() !== signal.trim().toLowerCase() && line.split(/\s+/).length <= 14) {
+    const used = new Set(words(line.toLowerCase()));
+    if (anchors.some(word => used.has(word.toLowerCase()))) return line;
   }
-  return opening + ' ' + ending;
+
+  // Keep the user's own subject even when the model wanders or runs long.
+  return `Who wrote “${Array.from(topic).slice(0, 64).join('')}” into the simulation before you asked?`;
 }
 
 self.onmessage = async ({data: messages}) => {
