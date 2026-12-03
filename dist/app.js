@@ -7,15 +7,15 @@ function add(label, value){
   name.textContent=label; row.append(name,document.createTextNode(value)); log.append(row); row.scrollIntoView({block:'nearest'});
 }
 function reset(){worker?.terminate();worker=null;history=[];log.replaceChildren();$('#welcome').hidden=false;setBusy(false);status.textContent='Local model · loads on first message';input.value='';input.focus();}
-function failure(){setBusy(false);history.pop();status.textContent='Model unavailable';add('SYSTEM','Could not run the model. Check your connection and available browser memory, then resend your message.');input.focus();}
+function failure(detail){setBusy(false);history.pop();status.textContent='Model unavailable';add('SYSTEM','Could not run the model. '+detail+' You can resend your message to retry.');input.focus();}
 function send(value){
   if(busy||!value.trim())return;
   if(!worker){worker=new Worker(new URL('./model.js',import.meta.url),{type:'module'});
-    worker.onmessage=({data})=>{if(data.status){status.textContent=data.status;return;}if(data.error){failure();return;}
+    worker.onmessage=({data})=>{if(data.status){status.textContent=data.status;return;}if(data.error){failure(data.error);return;}
       history.push({role:'assistant',content:data.answer});add('NeoLink',data.answer);input.value='';setBusy(false);status.textContent='Local model online';input.focus();};
-    worker.onerror=()=>{worker?.terminate();worker=null;failure();};
+    worker.onerror=event=>{worker?.terminate();worker=null;failure(event.message || 'The model worker stopped.');};
   }
-  input.value=value;$('#welcome').hidden=true;add('OPERATOR',value);history.push({role:'user',content:value});setBusy(true);status.textContent='Connecting to local model…';worker.postMessage(history.slice(-8));
+  input.value=value;$('#welcome').hidden=true;add('OPERATOR',value);history.push({role:'user',content:value});setBusy(true);status.textContent='Connecting to local model…';worker.postMessage(history.slice(-9));
 }
 form.onsubmit=e=>{e.preventDefault();send(input.value.trim())};
 input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}};
