@@ -1,4 +1,10 @@
-:root { color-scheme: dark; background: #000; color: #a0ffad; --rain-family: "Noto Sans Mono CJK JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", monospace;
+:root { color-scheme: dark; background: #000; color: #a0ffad; --rain-family: ui-monospace, "DejaVu Sans Mono", Consolas, "Liberation Mono", monospace;
+  --rain-ink: #5cda84;
+  --rain-tip: #bbffdb;
+  --rain-glow: #36da60;
+  --rain-blur: 3;
+  --rain-pitch: 0.72em;
+  --glyph-glow: 0 0 calc(var(--rain-font-size, 18px) / 21 * var(--rain-blur)) var(--rain-glow);
   --rain-weight: 700;
   --rain-stretch-y: 1.25;
   font: var(--rain-weight) var(--rain-font-size, 18px)/1.5 var(--rain-family); }
@@ -8,13 +14,13 @@ body { margin: 0; }
 main { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; padding: max(22px, env(safe-area-inset-top)) clamp(18px, 3vw, 54px) max(22px, env(safe-area-inset-bottom)); }
 form, output { transform: scaleY(var(--rain-stretch-y)); }
 form { transform-origin: top left; position: relative; overflow: hidden; pointer-events: auto; }
-input, #measure, output { font: inherit; letter-spacing: normal; }
-input { width: 100%; height: 1.65em; padding: 0; border: 0; border-radius: 0; outline: none; color: #bcffbd; background: transparent; caret-color: transparent; }
-input, output { text-shadow: 0 0 3px black, 0 0 6px black, 0 0 10px black, 0 1px 3px black; }
+input, #measure, output { font: inherit; font-variant-ligatures: none; font-kerning: none; letter-spacing: calc(var(--rain-pitch) - 1ch); }
+input { width: 100%; height: 1.65em; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; caret-color: transparent; }
+input, output { color: var(--rain-ink); text-shadow: var(--glyph-glow); }
 #measure { position: absolute; visibility: hidden; white-space: pre; }
-#cursor { position: absolute; left: 0; top: .15em; width: .58em; height: 1.25em; background: #68ff88; box-shadow: 0 0 6px #16df55; pointer-events: none; animation: blink 1.1s step-end infinite; }
+#cursor { position: absolute; left: 0; top: .15em; width: .58em; height: 1.25em; background: var(--rain-tip); box-shadow: var(--glyph-glow); pointer-events: none; animation: blink 1.1s step-end infinite; }
 form:not(:focus-within) #cursor { animation: none; background: transparent; border: 1px solid #68ff88; }
 @keyframes blink { 50% { opacity: 0; } }
-output { transform-origin: bottom left; display: block; align-self: flex-start; max-width: min(80ch, 100%); max-height: 42%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; color: #c1ffca; }
+output { transform-origin: bottom left; display: block; align-self: flex-start; max-width: min(80ch, 100%); max-height: 42%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
 output:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { #cursor { animation: none; } }
