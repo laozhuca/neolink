@@ -1,8 +1,13 @@
 # NeoLink
-A Matrix-inspired, browser-local LLM chat with animated code rain and an original wireframe rabbit. Serve the static files with any HTTP server.
+
+A minimal Matrix-inspired chat. Green code falls across a black screen. Type at the blinking cursor at the top and press Enter or the mobile keyboard’s Send key. Only the latest reply appears at the bottom. Each message starts with fresh context.
+
+[Open NeoLink](https://laozhuca.github.io/neolink/)
+
+To run locally:
 
     python -m http.server 8000 --directory dist
 
-Visit http://localhost:8000. The first message downloads Transformers.js from jsDelivr and the quantized SmolLM2-360M-Instruct model from Hugging Face. Allow several hundred MB of free browser storage. Inference runs in a Web Worker using WebAssembly. Conversations stay in memory and New session clears the transcript. The small model suits short exchanges and may give inaccurate answers.
+Open http://localhost:8000. The first prompt downloads Transformers.js and the quantized SmolLM2-360M-Instruct model. Allow several hundred MB of free browser storage. Inference runs in a browser worker, and prompts stay on the device. The animation respects the system’s reduced-motion preference.
 
-For GitHub Pages, publish the contents of dist as the site root.
+GitHub Pages serves the contents of dist from the root of the gh-pages branch.
