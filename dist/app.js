@@ -8,7 +8,7 @@ const measure = document.querySelector('#measure');
 let worker;
 function setBusy(active) {
   reply.setAttribute('aria-busy', String(active));
-  // The prompt cursor holds still while the code rains.
+  // The prompt cursor disappears while the code rains.
   document.documentElement.classList.toggle('busy', active);
   setRainActive(active);
 }
