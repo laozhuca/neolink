@@ -109,7 +109,8 @@ async function makeReply(signal) {
 async function loadGenerator(pipeline) {
   const model = 'HuggingFaceTB/SmolLM2-360M-Instruct';
   const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-  if (adapter) {
+  // A software fallback adapter is slower than the CPU path, so skip it.
+  if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
     try {
       // Half-precision weights are a smaller download, where the GPU supports them.
       const dtype = adapter.features.has('shader-f16') ? 'q4f16' : 'q4';
