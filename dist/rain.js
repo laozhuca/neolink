@@ -43,8 +43,8 @@ let animation;
 // Streams drop in at random moments when the rain starts. Once the answer is
 // revealed nothing new lights up, and each stream drops out at its own moment.
 let raining = false;
-const startSpread = 3;
-const dropOut = [0.15, 0.8];
+const startSpread = 6;
+const dropOut = [0.15, 1.2];
 let dropOutAt = Infinity;
 
 // Answer letters arrive as drops: each one is a stream of its column that
@@ -247,7 +247,7 @@ export function landText(targets, onLand) {
   finishLanding(true);
   return new Promise(resolve => {
     // A short spread, so the last letter is not kept waiting.
-    const spread = Math.min(0.5, 0.2 + targets.length * 0.01);
+    const spread = Math.min(1.2, 0.4 + targets.length * 0.02);
     landers = targets.map(target => {
       const column = nearestColumn(target.x);
       const count = Math.floor((target.y + rowHeight / 2) / rowHeight) + 1;
