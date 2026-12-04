@@ -104,15 +104,33 @@ async function makeReply(signal) {
   return fallback(topic.toLowerCase());
 }
 
+// Run on the graphics card where the browser offers WebGPU, and on the CPU
+// otherwise or if the GPU fails to load the model.
+async function loadGenerator(pipeline) {
+  const model = 'HuggingFaceTB/SmolLM2-360M-Instruct';
+  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  // A software fallback adapter is slower than the CPU path, so skip it.
+  if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
+    try {
+      // Half-precision weights are a smaller download, where the GPU supports them.
+      const dtype = adapter.features.has('shader-f16') ? 'q4f16' : 'q4';
+      const gpu = await pipeline('text-generation', model, {device: 'webgpu', dtype});
+      await gpu([{role: 'user', content: 'hi'}], {max_new_tokens: 1});
+      return gpu;
+    } catch (error) {
+      console.warn('WebGPU failed, using the CPU instead:', error);
+    }
+  }
+  return pipeline('text-generation', model, {device: 'wasm', dtype: 'q4'});
+}
+
 self.onmessage = async ({data: messages}) => {
   try {
     if (!generator) {
       const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
       env.allowLocalModels = false;
       env.backends.onnx.wasm.numThreads = 1;
-      generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-360M-Instruct', {
-        device: 'wasm', dtype: 'q4'
-      });
+      generator = await loadGenerator(pipeline);
     }
     self.postMessage({answer: await makeReply(messages.at(-1).content)});
   } catch (error) {
