@@ -24,7 +24,7 @@ input, output { color: var(--rain-ink); text-shadow: var(--glyph-glow); }
 #cursor { position: absolute; left: 0; top: .15em; width: .58em; height: 1.25em; background: var(--rain-tip); box-shadow: var(--glyph-glow); pointer-events: none; animation: blink 1.1s step-end infinite; }
 form:not(:focus-within) #cursor { animation: none; background: transparent; border: 1px solid #68ff88; }
 @keyframes blink { 50% { opacity: 0; } }
-.busy #cursor { animation: none; }
+.busy #cursor { visibility: hidden; }
 output .pending { opacity: 0; }
 /* A letter flashes pale as its drop lands, then settles into the reply's green. */
 output .landed { animation: land .4s ease-out; }
