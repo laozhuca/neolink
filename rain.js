@@ -34,15 +34,17 @@ ink.textBaseline = 'middle';
 const fadeInTime = 0.1;
 const holdTime = 1.4;
 const fadeTime = 1.8;
+const edgeTime = 0.18;
 let columns = [];
-let width, height, rowHeight, pitch;
+let width, height, rowHeight, pitch, offset = 0;
 let elapsed = 0;
 let lastTime = 0;
 let animation;
 let fadeUntil = 0;
 
-// Answer letters arrive as drops: each one falls to its character's place.
-const trailFade = 0.45;
+// Answer letters arrive as drops: each one is a stream of its column that
+// falls exactly like the others and stops on its character's place.
+const settleTime = 0.25;
 let landers = [];
 let landing = null;
 
@@ -50,9 +52,11 @@ function makeColumn(x, rows) {
   const speed = random(7, 15);
   const period = Math.max(rows / speed, random(6, 16));
   return {
-    x, speed, period, delay: random(0, 0.9),
+    // A random point in its cycle, so the rain starts already in full flow.
+    x, speed, period, delay: -random(0, period),
     blankChance: random(0.12, 0.42),
-    cells: Array.from({length: rows}, () => ({pass: null}))
+    cells: Array.from({length: rows}, () => ({pass: null})),
+    claims: []
   };
 }
 
@@ -65,13 +69,42 @@ function startCell(cell, pass, blankChance) {
   cell.nextSwitch = cell.switchInterval;
 }
 
+// Draw one lit cell: it appears, holds, fades, and may flicker to a new glyph.
+function drawCell(cell, age, x, y, glyphWidth) {
+  if (age >= cell.nextSwitch) {
+    cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
+    cell.nextSwitch = age + cell.switchInterval;
+  }
+  const fade = Math.max(0, (age - holdTime) / fadeTime);
+  const appearance = Math.min(1, age / fadeInTime);
+  ctx.globalAlpha = appearance * cell.light * (1 - fade * fade);
+  ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight, x, y, glyphWidth, rowHeight);
+
+  // A brief pale leading edge settles into the green body of the stream.
+  if (age < edgeTime) {
+    ctx.globalAlpha = appearance * (1 - age / edgeTime);
+    ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight, x, y, glyphWidth, rowHeight);
+  }
+}
+
+// Line the columns up with the characters of the prompt and the answer.
+function columnOffset() {
+  const main = document.querySelector('main');
+  const reply = document.querySelector('#reply');
+  if (!main || !reply) return 0;
+  const left = parseFloat(getComputedStyle(main).paddingLeft) || 0;
+  const spacing = parseFloat(getComputedStyle(reply).letterSpacing) || 0;
+  const first = left + (pitch - spacing) / 2;
+  return first - Math.floor(first / pitch) * pitch;
+}
+
 function resize() {
   const ratio = Math.min(devicePixelRatio, 2);
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (width === w && height === h && canvas.width === Math.round(w * ratio)) return;
   // Letter positions no longer hold once the layout changes.
-  finishLanding();
+  finishLanding(true);
   width = w;
   height = h;
   canvas.width = Math.round(width * ratio);
@@ -87,115 +120,133 @@ function resize() {
 
 function resetColumns() {
   const rows = Math.ceil(height / rowHeight);
+  offset = columnOffset();
   columns = [];
-  for (let x = 0; x < width; x += pitch) {
+  for (let x = offset; x < width; x += pitch) {
     columns.push(makeColumn(x, rows));
   }
   draw(0);
 }
 
+function nearestColumn(x) {
+  if (!columns.length) return null;
+  const index = Math.round((x - offset) / pitch);
+  return columns[Math.max(0, Math.min(columns.length - 1, index))];
+}
+
+// Mark where each answer drop is lit, so its column's own rain gives way to it.
+function claimColumns() {
+  for (const column of columns) column.claims.length = 0;
+  for (const drop of landers) {
+    const time = elapsed - drop.start;
+    if (time < 0 || !drop.column) continue;
+    const last = drop.cells.length - 1;
+    const lowest = Math.min(last, Math.floor(time * drop.speed));
+    const highest = Math.max(0, Math.ceil((time - holdTime - fadeTime) * drop.speed));
+    if (highest > lowest) continue;
+    drop.column.claims.push([
+      drop.top + highest * rowHeight - rowHeight / 2,
+      drop.top + lowest * rowHeight + rowHeight / 2
+    ]);
+  }
+}
+
 function draw(delta) {
   elapsed += delta;
-  // Show a still frame near the top when the user prefers reduced motion.
+  // Show a still frame when the user prefers reduced motion.
   const frameTime = motion.matches ? Math.max(elapsed, 0.75) : elapsed;
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
   const glyphWidth = rowHeight * tileWidth / tileHeight;
+  claimColumns();
   for (const column of columns) {
     const columnTime = frameTime - column.delay;
-    if (columnTime < 0) continue;
     for (let row = 0; row < column.cells.length; row++) {
       // Each row lights up a little later than its neighbor above it.
       const time = columnTime - row / column.speed;
-      if (time < 0) break;
       const pass = Math.floor(time / column.period);
       const age = time - pass * column.period;
       if (age >= holdTime + fadeTime) continue;
+      const centre = (row + 0.5) * rowHeight;
+      if (column.claims.some(([top, bottom]) => centre > top && centre < bottom)) continue;
 
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
-      if (age >= cell.nextSwitch) {
-        cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
-        cell.nextSwitch = age + cell.switchInterval;
-      }
-      const fade = Math.max(0, (age - holdTime) / fadeTime);
-      const appearance = Math.min(1, age / fadeInTime);
-      ctx.globalAlpha = appearance * cell.light * (1 - fade * fade);
-      const x = column.x - glyphWidth / 2;
-      const y = row * rowHeight;
-      ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight,
-        x, y, glyphWidth, rowHeight);
-
-      // A brief pale leading edge settles into the green body of the stream.
-      if (age < 0.18) {
-        ctx.globalAlpha = appearance * (1 - age / 0.18);
-        ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight,
-          x, y, glyphWidth, rowHeight);
-      }
+      drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth);
     }
   }
   drawLanders(glyphWidth);
 }
 
 function drawLanders(glyphWidth) {
-  if (!landing) return;
-  let done = true;
   for (const drop of landers) {
     const time = elapsed - drop.start;
-    if (time < 0) {
-      done = false;
-      continue;
-    }
-    const head = Math.min(drop.from + time * drop.speed, drop.y);
-    if (drop.landedAt === null && head >= drop.y) {
-      drop.landedAt = elapsed;
-      landing.onLand(drop);
-    }
-    const since = drop.landedAt === null ? 0 : elapsed - drop.landedAt;
-    if (since < trailFade) done = false;
-    else continue;
-    // Once landed, the head becomes the letter and the trail above it fades.
-    const fade = 1 - since / trailFade;
-    const step = Math.floor(time * 9);
-    for (let k = drop.landedAt === null ? 0 : 1; k <= drop.trail; k++) {
-      const y = head - k * rowHeight;
-      if (y < -rowHeight) break;
-      const glyph = drop.glyphs[(k + step) % drop.glyphs.length];
-      ctx.globalAlpha = fade * (1 - k / (drop.trail + 1));
-      ctx.drawImage(atlas, glyph * tileWidth, k === 0 ? tileHeight : 0, tileWidth, tileHeight,
-        drop.x - glyphWidth / 2, y - rowHeight / 2, glyphWidth, rowHeight);
+    if (time < 0) continue;
+    const last = drop.cells.length - 1;
+    for (let j = 0; j <= last; j++) {
+      const age = time - j / drop.speed;
+      if (age < 0) break;
+      // The last cell is the character itself, shown by the page.
+      if (j === last) {
+        if (drop.landedAt === null) {
+          drop.landedAt = elapsed;
+          landing?.onLand(drop);
+        }
+        break;
+      }
+      if (age >= holdTime + fadeTime) continue;
+      const cell = drop.cells[j];
+      if (cell.pass === null) startCell(cell, 0, drop.blankChance);
+      if (cell.blank) continue;
+      drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth);
     }
   }
-  if (done) finishLanding();
+  if (landing && landers.every(drop => drop.landedAt !== null && elapsed - drop.landedAt >= settleTime)) {
+    finishLanding();
+  }
 }
 
-function finishLanding() {
-  if (!landing) return;
-  const {onLand, resolve} = landing;
-  landing = null;
-  for (const drop of landers) if (drop.landedAt === null) onLand(drop);
-  landers = [];
-  resolve();
+// Show every character that has not landed yet; with clear, drop the streams too.
+function finishLanding(clear) {
+  if (landing) {
+    const {onLand, resolve} = landing;
+    landing = null;
+    for (const drop of landers) {
+      if (drop.landedAt === null) {
+        drop.landedAt = elapsed;
+        onLand(drop);
+      }
+    }
+    resolve();
+  }
+  if (clear) landers = [];
 }
 
-// Drop one stream onto each target ({x, y} centre in viewport pixels).
-// onLand(target) runs as each drop arrives; the promise settles when all have.
+// Send one stream onto each target ({x, y} centre in viewport pixels).
+// onLand(target) runs as each one arrives; the promise settles when all have.
 export function landText(targets, onLand) {
-  finishLanding();
+  finishLanding(true);
   return new Promise(resolve => {
-    const spread = Math.min(1.8, 0.35 + targets.length * 0.02);
-    landers = targets.map((target, i) => Object.assign(target, {
-      start: elapsed + i / targets.length * spread * 0.5 + random(0, spread * 0.5),
-      from: -random(1, 8) * rowHeight,
-      speed: random(16, 26) * rowHeight,
-      trail: Math.floor(random(4, 10)),
-      glyphs: Array.from({length: 12}, () => Math.floor(random(0, symbols.length))),
-      landedAt: null
-    }));
+    const spread = Math.min(1.2, 0.3 + targets.length * 0.015);
+    landers = targets.map(target => {
+      const column = nearestColumn(target.x);
+      const count = Math.floor((target.y + rowHeight / 2) / rowHeight) + 1;
+      return Object.assign(target, {
+        column,
+        speed: column ? column.speed : random(7, 15),
+        blankChance: column ? column.blankChance : 0.25,
+        start: elapsed + random(0, spread),
+        top: target.y - (count - 1) * rowHeight,
+        cells: Array.from({length: count}, () => ({pass: null})),
+        landedAt: null
+      });
+    });
     landing = {onLand, resolve};
-    if (!landers.length || motion.matches || document.hidden || !canvas.classList.contains('active')) finishLanding();
+    if (!landers.length || motion.matches || document.hidden || !canvas.classList.contains('active')) {
+      finishLanding(true);
+    }
   });
 }
 
@@ -218,6 +269,7 @@ export function setRainActive(active) {
   canvas.classList.toggle('active', active);
   if (active) {
     elapsed = 0;
+    finishLanding(true);
     resetColumns();
   } else {
     finishLanding();
