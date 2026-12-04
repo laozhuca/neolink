@@ -51,21 +51,9 @@ self.onmessage = async ({data: messages}) => {
       const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
       env.allowLocalModels = false;
       env.backends.onnx.wasm.numThreads = 1;
-      // Report one overall download percentage across the model's files.
-      const files = new Map();
-      let shown = -1;
       generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-360M-Instruct', {
-        device: 'wasm', dtype: 'q4',
-        progress_callback: info => {
-          if (info.status !== 'progress' || !info.total) return;
-          files.set(info.file, [info.loaded, info.total]);
-          let loaded = 0, total = 0;
-          for (const [done, size] of files.values()) { loaded += done; total += size; }
-          const percent = Math.floor(loaded / total * 100);
-          if (percent !== shown) self.postMessage({progress: shown = percent});
-        }
+        device: 'wasm', dtype: 'q4'
       });
-      self.postMessage({ready: true});
     }
     self.postMessage({answer: await makeReply(messages.at(-1).content)});
   } catch (error) {
