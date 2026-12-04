@@ -1,4 +1,4 @@
-import {setRainActive} from './rain.js?v=12';
+import {setRainActive, landText} from './rain.js?v=13';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -8,6 +8,8 @@ const measure = document.querySelector('#measure');
 let worker;
 function setBusy(active) {
   reply.setAttribute('aria-busy', String(active));
+  // The prompt cursor holds still while the code rains.
+  document.documentElement.classList.toggle('busy', active);
   setRainActive(active);
 }
 
@@ -42,7 +44,38 @@ document.addEventListener('keydown', event => {
   if (event.key.length === 1 || event.key === 'Dead' || event.key === 'Process') focusPrompt();
 });
 
-function finish(text) {
+const graphemes = 'Segmenter' in Intl ? new Intl.Segmenter() : null;
+
+function splitCharacters(text) {
+  return graphemes ? Array.from(graphemes.segment(text), part => part.segment) : Array.from(text);
+}
+
+// Lay the answer out hidden, then let one rain drop fall onto each character.
+async function formFromRain(text) {
+  reply.replaceChildren(...splitCharacters(text).map(character => {
+    const span = document.createElement('span');
+    span.textContent = character;
+    return span;
+  }));
+  reply.scrollTop = 0;
+  const box = reply.getBoundingClientRect();
+  const spacing = parseFloat(getComputedStyle(reply).letterSpacing) || 0;
+  const targets = [];
+  for (const span of reply.children) {
+    const rect = span.getBoundingClientRect();
+    // Spaces, and lines scrolled out of view, need no drop.
+    if (!span.textContent.trim() || rect.bottom <= box.top || rect.top >= box.bottom) continue;
+    span.className = 'pending';
+    targets.push({x: rect.left + (rect.width - spacing) / 2, y: (rect.top + rect.bottom) / 2, span});
+  }
+  await landText(targets, box, target => { target.span.className = 'landed'; });
+}
+
+let latest = 0;
+async function finish(text) {
+  const id = ++latest;
+  if (reply.getAttribute('aria-busy') === 'true') await formFromRain(text);
+  if (id !== latest) return;
   reply.textContent = text;
   setBusy(false);
   reply.scrollTop = 0;
