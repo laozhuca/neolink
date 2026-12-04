@@ -31,10 +31,12 @@ ink.textBaseline = 'middle';
   });
 });
 
+const fadeInTime = 0.1;
 const holdTime = 1.4;
 const fadeTime = 1.8;
 let columns = [];
-let width, height, rowHeight;
+let width, height, rowHeight, pitch;
+let elapsed = 0;
 let lastTime = 0;
 let animation;
 
@@ -42,7 +44,7 @@ function makeColumn(x, rows) {
   const speed = random(7, 15);
   const period = Math.max(rows / speed, random(6, 16));
   return {
-    x, speed, period, elapsed: random(0, period),
+    x, speed, period, delay: random(0, 0.9),
     blankChance: random(0.12, 0.42),
     cells: Array.from({length: rows}, () => ({pass: null}))
   };
@@ -69,26 +71,35 @@ function resize() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   rowHeight = Math.max(21, Math.min(40, height / 25.5));
   root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
+  pitch = rowHeight * 0.47;
+  root.style.setProperty('--rain-pitch', `${pitch}px`);
+  if (canvas.classList.contains('active')) resetColumns();
+}
+
+function resetColumns() {
   const rows = Math.ceil(height / rowHeight);
   columns = [];
-  const pitch = rowHeight * 0.47;
-  root.style.setProperty('--rain-pitch', `${pitch}px`);
   for (let x = 0; x < width; x += pitch) {
     columns.push(makeColumn(x, rows));
   }
-  if (canvas.classList.contains('active')) draw(0);
+  draw(0);
 }
 
 function draw(delta) {
+  elapsed += delta;
+  // Show a still frame near the top when the user prefers reduced motion.
+  const frameTime = motion.matches ? Math.max(elapsed, 0.75) : elapsed;
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
   const glyphWidth = rowHeight * tileWidth / tileHeight;
   for (const column of columns) {
-    column.elapsed += delta;
+    const columnTime = frameTime - column.delay;
+    if (columnTime < 0) continue;
     for (let row = 0; row < column.cells.length; row++) {
       // Each row lights up a little later than its neighbor above it.
-      const time = column.elapsed - row / column.speed;
+      const time = columnTime - row / column.speed;
+      if (time < 0) break;
       const pass = Math.floor(time / column.period);
       const age = time - pass * column.period;
       if (age >= holdTime + fadeTime) continue;
@@ -101,7 +112,8 @@ function draw(delta) {
         cell.nextSwitch = age + cell.switchInterval;
       }
       const fade = Math.max(0, (age - holdTime) / fadeTime);
-      ctx.globalAlpha = cell.light * (1 - fade * fade);
+      const appearance = Math.min(1, age / fadeInTime);
+      ctx.globalAlpha = appearance * cell.light * (1 - fade * fade);
       const x = column.x - glyphWidth / 2;
       const y = row * rowHeight;
       ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight,
@@ -109,7 +121,7 @@ function draw(delta) {
 
       // A brief pale leading edge settles into the green body of the stream.
       if (age < 0.18) {
-        ctx.globalAlpha = 1 - age / 0.18;
+        ctx.globalAlpha = appearance * (1 - age / 0.18);
         ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight,
           x, y, glyphWidth, rowHeight);
       }
@@ -133,12 +145,18 @@ function schedule() {
 
 export function setRainActive(active) {
   canvas.classList.toggle('active', active);
-  if (active) draw(0);
+  if (active) {
+    elapsed = 0;
+    resetColumns();
+  }
   schedule();
 }
 
 new ResizeObserver(resize).observe(canvas);
-motion.addEventListener('change', schedule);
+motion.addEventListener('change', () => {
+  if (canvas.classList.contains('active')) draw(0);
+  schedule();
+});
 document.addEventListener('visibilitychange', schedule);
 resize();
 schedule();
