@@ -1,4 +1,4 @@
-import {setRainActive, landText} from './rain.js?v=14';
+import {setRainActive, landText} from './rain.js?v=15';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -68,7 +68,7 @@ async function formFromRain(text) {
     span.className = 'pending';
     targets.push({x: rect.left + (rect.width - spacing) / 2, y: (rect.top + rect.bottom) / 2, span});
   }
-  await landText(targets, box, target => { target.span.className = 'landed'; });
+  await landText(targets, target => { target.span.className = 'landed'; });
 }
 
 let latest = 0;

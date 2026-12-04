@@ -45,9 +45,6 @@ let fadeUntil = 0;
 const trailFade = 0.45;
 let landers = [];
 let landing = null;
-// Background rain dims as it passes through this box so the forming answer can be read.
-const shelterLight = 0.35;
-let shelter = null;
 
 function makeColumn(x, rows) {
   const speed = random(7, 15);
@@ -108,7 +105,6 @@ function draw(delta) {
   for (const column of columns) {
     const columnTime = frameTime - column.delay;
     if (columnTime < 0) continue;
-    const sheltered = shelter && column.x + glyphWidth / 2 > shelter.left && column.x - glyphWidth / 2 < shelter.right;
     for (let row = 0; row < column.cells.length; row++) {
       // Each row lights up a little later than its neighbor above it.
       const time = columnTime - row / column.speed;
@@ -120,14 +116,13 @@ function draw(delta) {
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
-      const dim = sheltered && (row + 1) * rowHeight > shelter.top && row * rowHeight < shelter.bottom ? shelterLight : 1;
       if (age >= cell.nextSwitch) {
         cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
         cell.nextSwitch = age + cell.switchInterval;
       }
       const fade = Math.max(0, (age - holdTime) / fadeTime);
       const appearance = Math.min(1, age / fadeInTime);
-      ctx.globalAlpha = dim * appearance * cell.light * (1 - fade * fade);
+      ctx.globalAlpha = appearance * cell.light * (1 - fade * fade);
       const x = column.x - glyphWidth / 2;
       const y = row * rowHeight;
       ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight,
@@ -135,7 +130,7 @@ function draw(delta) {
 
       // A brief pale leading edge settles into the green body of the stream.
       if (age < 0.18) {
-        ctx.globalAlpha = dim * appearance * (1 - age / 0.18);
+        ctx.globalAlpha = appearance * (1 - age / 0.18);
         ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight,
           x, y, glyphWidth, rowHeight);
       }
@@ -187,10 +182,9 @@ function finishLanding() {
 
 // Drop one stream onto each target ({x, y} centre in viewport pixels).
 // onLand(target) runs as each drop arrives; the promise settles when all have.
-export function landText(targets, area, onLand) {
+export function landText(targets, onLand) {
   finishLanding();
   return new Promise(resolve => {
-    shelter = area;
     const spread = Math.min(1.8, 0.35 + targets.length * 0.02);
     landers = targets.map((target, i) => Object.assign(target, {
       start: elapsed + i / targets.length * spread * 0.5 + random(0, spread * 0.5),
@@ -224,7 +218,6 @@ export function setRainActive(active) {
   canvas.classList.toggle('active', active);
   if (active) {
     elapsed = 0;
-    shelter = null;
     resetColumns();
   } else {
     finishLanding();
