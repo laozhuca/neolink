@@ -69,7 +69,8 @@ function resize() {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  rowHeight = Math.max(21, Math.min(40, height / 25.5));
+  // Text at or above 16px keeps iOS Safari from zooming when the prompt gets focus.
+  rowHeight = Math.max(16 * tileHeight / atlasFontSize, Math.min(40, height / 25.5));
   root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
   pitch = rowHeight * 0.47;
   root.style.setProperty('--rain-pitch', `${pitch}px`);
@@ -153,6 +154,14 @@ export function setRainActive(active) {
 }
 
 new ResizeObserver(resize).observe(canvas);
+// Moving to a screen with another pixel density changes the ratio but not the size.
+function watchDensity() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+    resize();
+    watchDensity();
+  }, {once: true});
+}
+watchDensity();
 motion.addEventListener('change', () => {
   if (canvas.classList.contains('active')) draw(0);
   schedule();
