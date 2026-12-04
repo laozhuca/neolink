@@ -56,7 +56,10 @@ function opening(text) {
   }
   // An unfinished line is kept only if the model simply stopped without a full stop.
   if (!line && words(body).length >= 4 && words(body).length <= 14) line = body.replace(/[\s,;:–—-]+$/, '') + '.';
-  return line.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').replace(/\s+/g, ' ');
+  line = line.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').replace(/\s+/g, ' ');
+  // Drop double quotes that do not pair up, such as one left by a cut sentence.
+  const quotes = line.match(/["“”]/g) || [];
+  return quotes.length % 2 ? line.replace(/["“”]/g, '') : line;
 }
 
 // A usable line is short, is not the question repeated, and stays in voice.
