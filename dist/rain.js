@@ -45,7 +45,8 @@ let fadeUntil = 0;
 const trailFade = 0.45;
 let landers = [];
 let landing = null;
-// Background rain stays out of this box so the forming answer can be read.
+// Background rain dims as it passes through this box so the forming answer can be read.
+const shelterLight = 0.35;
 let shelter = null;
 
 function makeColumn(x, rows) {
@@ -119,14 +120,14 @@ function draw(delta) {
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
-      if (sheltered && (row + 1) * rowHeight > shelter.top && row * rowHeight < shelter.bottom) continue;
+      const dim = sheltered && (row + 1) * rowHeight > shelter.top && row * rowHeight < shelter.bottom ? shelterLight : 1;
       if (age >= cell.nextSwitch) {
         cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
         cell.nextSwitch = age + cell.switchInterval;
       }
       const fade = Math.max(0, (age - holdTime) / fadeTime);
       const appearance = Math.min(1, age / fadeInTime);
-      ctx.globalAlpha = appearance * cell.light * (1 - fade * fade);
+      ctx.globalAlpha = dim * appearance * cell.light * (1 - fade * fade);
       const x = column.x - glyphWidth / 2;
       const y = row * rowHeight;
       ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight,
@@ -134,7 +135,7 @@ function draw(delta) {
 
       // A brief pale leading edge settles into the green body of the stream.
       if (age < 0.18) {
-        ctx.globalAlpha = appearance * (1 - age / 0.18);
+        ctx.globalAlpha = dim * appearance * (1 - age / 0.18);
         ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight,
           x, y, glyphWidth, rowHeight);
       }
