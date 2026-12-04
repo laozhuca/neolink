@@ -1,4 +1,4 @@
-import {setRainActive} from './rain.js?v=11';
+import {setRainActive} from './rain.js?v=12';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -36,7 +36,8 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if (!isPageBackground(event.target) || event.defaultPrevented) return;
+  // Typing from the page or the reply goes to the prompt.
+  if (!(isPageBackground(event.target) || event.target === reply) || event.defaultPrevented) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key.length === 1 || event.key === 'Dead' || event.key === 'Process') focusPrompt();
 });
@@ -55,9 +56,13 @@ form.addEventListener('submit', event => {
   if (!text || reply.getAttribute('aria-busy') === 'true') return;
   try {
     if (!worker) {
-      worker = new Worker(new URL('./model.js?v=5', import.meta.url), {type: 'module'});
+      worker = new Worker(new URL('./model.js?v=6', import.meta.url), {type: 'module'});
       worker.onmessage = ({data}) => {
-        if (data.error) finish('Could not generate a reply. ' + data.error);
+        if (typeof data.progress === 'number') {
+          if (reply.getAttribute('aria-busy') === 'true') reply.textContent = `Loading the model… ${data.progress}%`;
+        } else if (data.ready) {
+          if (reply.getAttribute('aria-busy') === 'true') reply.textContent = '';
+        } else if (data.error) finish('Could not generate a reply. ' + data.error);
         else if (typeof data.answer === 'string') finish(data.answer);
       };
       worker.onerror = event => {
