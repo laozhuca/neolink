@@ -1,48 +1,104 @@
-const voice = 'Speak from inside the Matrix. Find the subject of the incoming message. Turn that very subject into one eerie, impossible question of at most 14 words. Reuse a concrete word from the message. Write only the question.';
-const filler = new Set('a an the to of in at by on and or i my me you your we our is are am be been do does did can could would should will have has how what which who why when where tell please about write explain give help make some it that this for with more long essay come from does into write some really very want would like something'.split(' '));
+// NeoLink answers every message with one short, mysterious line from inside the Matrix.
+// Kept short: in the browser every prompt token adds to the wait.
+const voice = `You are a voice inside the Matrix. Reply with one short, eerie line about the message's subject: an omen, a strange truth, a warning or a riddle. Never give advice or facts.`;
+
+// A few of these are shown to the model each time, in a random order, so its
+// answers do not settle into one shape.
+const examples = [
+  ['how do I make coffee', 'The beans remember the fire that woke them.'],
+  ['why do trains run late', 'The train is on time. It is your clock that wanders.'],
+  ['what is love', 'Love is the one line of code no one can delete.'],
+  ['tell me a joke', 'The joke has already been told. You are the punchline.'],
+  ['I am so tired', 'Sleep is a door, and something on the other side is knocking.'],
+  ['what will the weather be tomorrow', 'Tomorrow’s rain is already falling on a street you have forgotten.'],
+  ['who am I', 'You are the echo. The voice left long ago.'],
+  ['help me with my math homework', 'Count the numbers twice. One of them is counting you.'],
+  ['should I buy a new car', 'Do not choose the car. The road has already chosen it.'],
+  ['where is my phone', 'Your phone is listening from the last place you doubted.'],
+  ['recommend a movie', 'Watch the film where the audience is the one being watched.'],
+  ['good morning', 'Morning came again. Did you notice it was a copy?'],
+  ['I feel sad', 'Keep the sadness. It is a key, and the door is near.'],
+  ['how do I learn python', 'The python sheds its skin. So will you, line by line.'],
+  ['what is 2 + 2', 'Four, until someone wakes up.'],
+  ['is it going to be okay', 'Okay is a room. Someone left the light on for you.']
+];
+
+const filler = new Set('a an the to of in at by on and or i im my me you your we our is are am be been do does did can could would should will have has how what which who why when where tell please about write explain give help make some it its that this for with more long essay come from into really very want like something just get know'.split(' '));
+// Lines that sound like a chat assistant rather than the voice.
+const offVoice = /\b(ai|as an ai|language model|assistant|i'm sorry|i am sorry|i can't|i cannot|sure|certainly|here is|here's|riddle|message|subject|neolink)\b/i;
+const tries = 2;
 let generator;
 
 function words(text) {
   return text.match(/[\p{L}\p{N}]+/gu) || [];
 }
 
-// Treat simple inflections ("train", "trains", "training") as the same word.
-function sameWord(a, b) {
-  if (a === b) return true;
-  const [short, long] = a.length < b.length ? [a, b] : [b, a];
-  return short.length >= 4 && long.startsWith(short) && long.length - short.length <= 3;
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
 }
 
-// Take the first sentence, without a role label, markdown or wrapping quotes.
-// Dots inside numbers ("3.14") do not end it, and "...?" stays whole.
-function firstSentence(text) {
-  const body = text.trim()
-    .replace(/^(?:assistant|answer|neolink|question|reply)\s*:\s*/i, '')
-    .replace(/^[\s"'“”‘’«»*_`~#>]+/, '');
-  return body.match(/^(?:[^.!?\n]|\.(?=\d))+[.!?]+/)?.[0];
+// Take the opening of the reply without a role label, markdown or wrapping
+// quotes: one sentence, or two when the first is only a word or two.
+// Dots inside numbers ("3.14") do not end a sentence, and "...?" stays whole.
+function opening(text) {
+  const body = text.trim().split('\n')[0]
+    .replace(/^(?:assistant|answer|neolink|reply)\s*:\s*/i, '')
+    .replace(/^[\s"'“”‘’«»*_`~#>-]+/, '');
+  const sentences = body.match(/(?:[^.!?]|\.(?=\d))+[.!?]+["'”’]?/g) || [];
+  let line = '';
+  for (const sentence of sentences) {
+    line += sentence;
+    if (words(line).length >= 4) break;
+  }
+  // An unfinished line is kept only if the model simply stopped without a full stop.
+  if (!line && words(body).length >= 4 && words(body).length <= 14) line = body.replace(/[\s,;:–—-]+$/, '') + '.';
+  return line.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').replace(/\s+/g, ' ');
+}
+
+// A usable line is short, is not the question repeated, and stays in voice.
+function usable(line, signal) {
+  const count = words(line).length;
+  if (count < 3 || count > 16 || offVoice.test(line)) return false;
+  const asked = new Set(words(signal.toLowerCase()));
+  const said = words(line.toLowerCase());
+  return said.filter(word => !asked.has(word)).length >= 3;
+}
+
+function fallback(topic) {
+  const lines = [
+    `Somewhere, ${topic} is asking about you.`,
+    `${topic} was here before you, and will be here after.`,
+    `Ask about ${topic} again when the screen goes dark.`,
+    `The code mentions ${topic} once, then never again.`,
+    `Follow ${topic}. Do not look back at the cursor.`,
+    `${topic} is only a door. You are already through it.`
+  ];
+  const line = lines[Math.floor(Math.random() * lines.length)];
+  return line[0].toUpperCase() + line.slice(1);
 }
 
 async function makeReply(signal) {
   const tokens = words(signal);
   const details = tokens.filter(word => !filler.has(word.toLowerCase()));
-  const topic = details.slice(-3).join(' ') || signal.trim().split(/\s+/).slice(0, 3).join(' ');
-  const result = await generator([
-    {role: 'system', content: voice},
-    {role: 'user', content: 'Why do trains run late?'},
-    {role: 'assistant', content: 'If the trains run late, why do their shadows arrive on time?'},
-    {role: 'user', content: 'How do I make coffee?'},
-    {role: 'assistant', content: 'Who stirred the coffee before your spoon touched the cup?'},
-    {role: 'user', content: `Message: ${signal}\nWrite a cryptic line about ${topic}. Keep its subject recognizable.`}
-  ], {max_new_tokens: 28, do_sample: true, temperature: 0.65, top_p: 0.9});
-  const line = firstSentence(result[0].generated_text.at(-1).content);
-  const anchors = details.length ? details : tokens;
-  if (line && line.toLowerCase() !== signal.trim().toLowerCase() && line.split(/\s+/).length <= 14) {
-    const used = words(line.toLowerCase());
-    if (anchors.some(word => used.some(other => sameWord(word.toLowerCase(), other)))) return line;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    const shown = shuffle(examples.slice()).slice(0, 3).flatMap(([question, answer]) => [
+      {role: 'user', content: question},
+      {role: 'assistant', content: answer}
+    ]);
+    const result = await generator([
+      {role: 'system', content: voice},
+      ...shown,
+      {role: 'user', content: signal}
+    ], {max_new_tokens: 28, do_sample: true, temperature: 0.8, top_p: 0.92, repetition_penalty: 1.15});
+    const line = opening(result[0].generated_text.at(-1).content);
+    if (usable(line, signal)) return line;
   }
-
-  // Keep the user's own subject even when the model wanders or runs long.
-  return `Who wrote “${Array.from(topic).slice(0, 64).join('')}” into the simulation before you asked?`;
+  const topic = details.at(-1) || tokens.at(-1) || 'it';
+  return fallback(topic.toLowerCase());
 }
 
 self.onmessage = async ({data: messages}) => {
