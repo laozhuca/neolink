@@ -1,4 +1,4 @@
-import {setRainActive, landText} from './rain.js?v=13';
+import {setRainActive, landText} from './rain.js?v=14';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
