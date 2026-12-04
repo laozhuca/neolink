@@ -40,11 +40,12 @@ let width, height, rowHeight, pitch, offset = 0;
 let elapsed = 0;
 let lastTime = 0;
 let animation;
-// While raining, columns keep starting new streams; once stopped, each column
-// lets its current stream finish and the canvas hides when nothing is left.
+// Streams drop in at random moments when the rain starts. Once the answer is
+// revealed nothing new lights up, and each stream drops out at its own moment.
 let raining = false;
 const startSpread = 3;
-const stopSpread = 1.5;
+const dropOut = [0.15, 0.8];
+let dropOutAt = Infinity;
 
 // Answer letters arrive as drops: each one is a stream of its column that
 // falls exactly like the others and stops on its character's place.
@@ -57,7 +58,7 @@ function makeColumn(x, rows) {
   const period = Math.max(rows / speed, random(6, 16));
   return {
     // Each column sends its first stream down at its own moment.
-    x, speed, period, delay: random(0, startSpread), stopAt: Infinity,
+    x, speed, period, delay: random(0, startSpread), out: random(...dropOut),
     blankChance: random(0.12, 0.42),
     cells: Array.from({length: rows}, () => ({pass: null})),
     claims: []
@@ -74,19 +75,27 @@ function startCell(cell, pass, blankChance) {
 }
 
 // Draw one lit cell: it appears, holds, fades, and may flicker to a new glyph.
-function drawCell(cell, age, x, y, glyphWidth) {
+// After the reveal, cells that were not lit yet stay dark and lit ones go out
+// within the stream's own drop-out time.
+function drawCell(cell, age, x, y, glyphWidth, out) {
+  let left = 1;
+  if (dropOutAt < Infinity) {
+    if (elapsed - age > dropOutAt) return;
+    left = 1 - (elapsed - dropOutAt) / out;
+    if (left <= 0) return;
+  }
   if (age >= cell.nextSwitch) {
     cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
     cell.nextSwitch = age + cell.switchInterval;
   }
   const fade = Math.max(0, (age - holdTime) / fadeTime);
   const appearance = Math.min(1, age / fadeInTime);
-  ctx.globalAlpha = appearance * cell.light * (1 - fade * fade);
+  ctx.globalAlpha = left * appearance * cell.light * (1 - fade * fade);
   ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight, x, y, glyphWidth, rowHeight);
 
   // A brief pale leading edge settles into the green body of the stream.
   if (age < edgeTime) {
-    ctx.globalAlpha = appearance * (1 - age / edgeTime);
+    ctx.globalAlpha = left * appearance * (1 - age / edgeTime);
     ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight, x, y, glyphWidth, rowHeight);
   }
 }
@@ -166,7 +175,6 @@ function draw(delta) {
   ctx.fillRect(0, 0, width, height);
   const glyphWidth = rowHeight * tileWidth / tileHeight;
   claimColumns();
-  let lit = 0;
   for (const column of columns) {
     const columnTime = frameTime - column.delay;
     for (let row = 0; row < column.cells.length; row++) {
@@ -174,8 +182,6 @@ function draw(delta) {
       const time = columnTime - row / column.speed;
       if (time < 0) break;
       const pass = Math.floor(time / column.period);
-      // A stopped column starts no new stream, but its last one falls on.
-      if (column.delay + pass * column.period >= column.stopAt) continue;
       const age = time - pass * column.period;
       if (age >= holdTime + fadeTime) continue;
       const centre = (row + 0.5) * rowHeight;
@@ -184,18 +190,14 @@ function draw(delta) {
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
-      drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth);
-      lit++;
+      drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth, column.out);
     }
   }
-  lit += drawLanders(glyphWidth);
-  if (!raining && lit === 0 && columns.every(column => elapsed >= column.stopAt)) {
-    canvas.classList.remove('active');
-  }
+  drawLanders(glyphWidth);
+  if (elapsed >= dropOutAt + dropOut[1]) canvas.classList.remove('active');
 }
 
 function drawLanders(glyphWidth) {
-  let lit = 0;
   for (const drop of landers) {
     const time = elapsed - drop.start;
     if (time < 0) continue;
@@ -215,14 +217,12 @@ function drawLanders(glyphWidth) {
       const cell = drop.cells[j];
       if (cell.pass === null) startCell(cell, 0, drop.blankChance);
       if (cell.blank) continue;
-      drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth);
-      lit++;
+      drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth, drop.out);
     }
   }
   if (landing && landers.every(drop => drop.landedAt !== null && elapsed - drop.landedAt >= settleTime)) {
     finishLanding();
   }
-  return lit;
 }
 
 // Show every character that has not landed yet; with clear, drop the streams too.
@@ -246,7 +246,8 @@ function finishLanding(clear) {
 export function landText(targets, onLand) {
   finishLanding(true);
   return new Promise(resolve => {
-    const spread = Math.min(1.2, 0.3 + targets.length * 0.015);
+    // A short spread, so the last letter is not kept waiting.
+    const spread = Math.min(0.5, 0.2 + targets.length * 0.01);
     landers = targets.map(target => {
       const column = nearestColumn(target.x);
       const count = Math.floor((target.y + rowHeight / 2) / rowHeight) + 1;
@@ -255,6 +256,7 @@ export function landText(targets, onLand) {
         speed: column ? column.speed : random(7, 15),
         blankChance: column ? column.blankChance : 0.25,
         start: elapsed + random(0, spread),
+        out: random(...dropOut),
         top: target.y - (count - 1) * rowHeight,
         cells: Array.from({length: count}, () => ({pass: null})),
         landedAt: null
@@ -284,18 +286,16 @@ function schedule() {
 export function setRainActive(active) {
   if (active === raining) return;
   raining = active;
-  if (active && canvas.classList.contains('active') && !motion.matches) {
-    // Still draining: the columns just carry on raining.
-    for (const column of columns) column.stopAt = Infinity;
-  } else if (active) {
+  if (active) {
     elapsed = 0;
+    dropOutAt = Infinity;
     finishLanding(true);
     canvas.classList.add('active');
     resetColumns();
   } else {
     finishLanding();
+    dropOutAt = elapsed;
     if (motion.matches) canvas.classList.remove('active');
-    for (const column of columns) column.stopAt = elapsed + random(0, stopSpread);
   }
   schedule();
 }
