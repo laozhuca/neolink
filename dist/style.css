@@ -12,7 +12,7 @@
 body { margin: 0; }
 #rain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #rain { transition: opacity .7s ease-out, visibility 0s linear .7s; }
-#rain.active { transition: none; }
+#rain.active { transition: opacity .3s ease-out; }
 #rain:not(.active) { opacity: 0; visibility: hidden; }
 main { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; padding: max(22px, env(safe-area-inset-top)) clamp(18px, 3vw, 54px) max(22px, env(safe-area-inset-bottom)); }
 form, output { transform: scaleY(var(--rain-stretch-y)); }
@@ -26,8 +26,8 @@ form:not(:focus-within) #cursor { animation: none; background: transparent; bord
 @keyframes blink { 50% { opacity: 0; } }
 .busy #cursor { visibility: hidden; }
 output .pending { opacity: 0; }
-/* A letter flashes pale as its drop lands, then settles into the reply's green. */
-output .landed { animation: land .4s ease-out; }
+/* A letter flashes pale as its drop lands, like the leading edge of a stream. */
+output .landed { animation: land .25s ease-out; }
 @keyframes land { from { color: var(--rain-tip); text-shadow: 0 0 calc(var(--rain-font-size, 18px) / 4) var(--rain-glow); } }
 output { transform-origin: bottom left; display: block; align-self: flex-start; max-width: min(80ch, 100%); max-height: 42%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
 output:empty { display: none; }
