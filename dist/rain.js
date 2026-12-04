@@ -39,6 +39,14 @@ let width, height, rowHeight, pitch;
 let elapsed = 0;
 let lastTime = 0;
 let animation;
+let fadeUntil = 0;
+
+// Answer letters arrive as drops: each one falls to its character's place.
+const trailFade = 0.45;
+let landers = [];
+let landing = null;
+// Background rain stays out of this box so the forming answer can be read.
+let shelter = null;
 
 function makeColumn(x, rows) {
   const speed = random(7, 15);
@@ -64,6 +72,8 @@ function resize() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (width === w && height === h && canvas.width === Math.round(w * ratio)) return;
+  // Letter positions no longer hold once the layout changes.
+  finishLanding();
   width = w;
   height = h;
   canvas.width = Math.round(width * ratio);
@@ -97,6 +107,7 @@ function draw(delta) {
   for (const column of columns) {
     const columnTime = frameTime - column.delay;
     if (columnTime < 0) continue;
+    const sheltered = shelter && column.x + glyphWidth / 2 > shelter.left && column.x - glyphWidth / 2 < shelter.right;
     for (let row = 0; row < column.cells.length; row++) {
       // Each row lights up a little later than its neighbor above it.
       const time = columnTime - row / column.speed;
@@ -108,6 +119,7 @@ function draw(delta) {
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
+      if (sheltered && (row + 1) * rowHeight > shelter.top && row * rowHeight < shelter.bottom) continue;
       if (age >= cell.nextSwitch) {
         cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
         cell.nextSwitch = age + cell.switchInterval;
@@ -128,6 +140,68 @@ function draw(delta) {
       }
     }
   }
+  drawLanders(glyphWidth);
+}
+
+function drawLanders(glyphWidth) {
+  if (!landing) return;
+  let done = true;
+  for (const drop of landers) {
+    const time = elapsed - drop.start;
+    if (time < 0) {
+      done = false;
+      continue;
+    }
+    const head = Math.min(drop.from + time * drop.speed, drop.y);
+    if (drop.landedAt === null && head >= drop.y) {
+      drop.landedAt = elapsed;
+      landing.onLand(drop);
+    }
+    const since = drop.landedAt === null ? 0 : elapsed - drop.landedAt;
+    if (since < trailFade) done = false;
+    else continue;
+    // Once landed, the head becomes the letter and the trail above it fades.
+    const fade = 1 - since / trailFade;
+    const step = Math.floor(time * 9);
+    for (let k = drop.landedAt === null ? 0 : 1; k <= drop.trail; k++) {
+      const y = head - k * rowHeight;
+      if (y < -rowHeight) break;
+      const glyph = drop.glyphs[(k + step) % drop.glyphs.length];
+      ctx.globalAlpha = fade * (1 - k / (drop.trail + 1));
+      ctx.drawImage(atlas, glyph * tileWidth, k === 0 ? tileHeight : 0, tileWidth, tileHeight,
+        drop.x - glyphWidth / 2, y - rowHeight / 2, glyphWidth, rowHeight);
+    }
+  }
+  if (done) finishLanding();
+}
+
+function finishLanding() {
+  if (!landing) return;
+  const {onLand, resolve} = landing;
+  landing = null;
+  for (const drop of landers) if (drop.landedAt === null) onLand(drop);
+  landers = [];
+  resolve();
+}
+
+// Drop one stream onto each target ({x, y} centre in viewport pixels).
+// onLand(target) runs as each drop arrives; the promise settles when all have.
+export function landText(targets, area, onLand) {
+  finishLanding();
+  return new Promise(resolve => {
+    shelter = area;
+    const spread = Math.min(1.8, 0.35 + targets.length * 0.02);
+    landers = targets.map((target, i) => Object.assign(target, {
+      start: elapsed + i / targets.length * spread * 0.5 + random(0, spread * 0.5),
+      from: -random(1, 8) * rowHeight,
+      speed: random(16, 26) * rowHeight,
+      trail: Math.floor(random(4, 10)),
+      glyphs: Array.from({length: 12}, () => Math.floor(random(0, symbols.length))),
+      landedAt: null
+    }));
+    landing = {onLand, resolve};
+    if (!landers.length || motion.matches || document.hidden || !canvas.classList.contains('active')) finishLanding();
+  });
 }
 
 function tick(time) {
@@ -135,20 +209,26 @@ function tick(time) {
     draw(Math.min((time - lastTime) / 1000, 0.12));
     lastTime = time;
   }
-  animation = requestAnimationFrame(tick);
+  if (canvas.classList.contains('active') || time < fadeUntil) animation = requestAnimationFrame(tick);
 }
 
 function schedule() {
   cancelAnimationFrame(animation);
   lastTime = performance.now();
-  if (canvas.classList.contains('active') && !motion.matches && !document.hidden) animation = requestAnimationFrame(tick);
+  const running = canvas.classList.contains('active') || lastTime < fadeUntil;
+  if (running && !motion.matches && !document.hidden) animation = requestAnimationFrame(tick);
 }
 
 export function setRainActive(active) {
   canvas.classList.toggle('active', active);
   if (active) {
     elapsed = 0;
+    shelter = null;
     resetColumns();
+  } else {
+    finishLanding();
+    // Keep the streams moving while the canvas fades out (see style.css).
+    fadeUntil = performance.now() + 700;
   }
   schedule();
 }
