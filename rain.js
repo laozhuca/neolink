@@ -45,8 +45,6 @@ let fadeUntil = 0;
 const trailFade = 0.45;
 let landers = [];
 let landing = null;
-// Background rain stays out of this box so the forming answer can be read.
-let shelter = null;
 
 function makeColumn(x, rows) {
   const speed = random(7, 15);
@@ -107,7 +105,6 @@ function draw(delta) {
   for (const column of columns) {
     const columnTime = frameTime - column.delay;
     if (columnTime < 0) continue;
-    const sheltered = shelter && column.x + glyphWidth / 2 > shelter.left && column.x - glyphWidth / 2 < shelter.right;
     for (let row = 0; row < column.cells.length; row++) {
       // Each row lights up a little later than its neighbor above it.
       const time = columnTime - row / column.speed;
@@ -119,7 +116,6 @@ function draw(delta) {
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
-      if (sheltered && (row + 1) * rowHeight > shelter.top && row * rowHeight < shelter.bottom) continue;
       if (age >= cell.nextSwitch) {
         cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
         cell.nextSwitch = age + cell.switchInterval;
@@ -186,10 +182,9 @@ function finishLanding() {
 
 // Drop one stream onto each target ({x, y} centre in viewport pixels).
 // onLand(target) runs as each drop arrives; the promise settles when all have.
-export function landText(targets, area, onLand) {
+export function landText(targets, onLand) {
   finishLanding();
   return new Promise(resolve => {
-    shelter = area;
     const spread = Math.min(1.8, 0.35 + targets.length * 0.02);
     landers = targets.map((target, i) => Object.assign(target, {
       start: elapsed + i / targets.length * spread * 0.5 + random(0, spread * 0.5),
@@ -223,7 +218,6 @@ export function setRainActive(active) {
   canvas.classList.toggle('active', active);
   if (active) {
     elapsed = 0;
-    shelter = null;
     resetColumns();
   } else {
     finishLanding();
