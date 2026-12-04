@@ -89,7 +89,7 @@ form.addEventListener('submit', event => {
   if (!text || reply.getAttribute('aria-busy') === 'true') return;
   try {
     if (!worker) {
-      worker = new Worker(new URL('./model.js?v=7', import.meta.url), {type: 'module'});
+      worker = new Worker(new URL('./model.js?v=8', import.meta.url), {type: 'module'});
       worker.onmessage = ({data}) => {
         if (data.error) finish('Could not generate a reply. ' + data.error);
         else if (typeof data.answer === 'string') finish(data.answer);
