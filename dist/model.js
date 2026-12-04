@@ -33,20 +33,13 @@ async function makeReply(signal) {
 self.onmessage = async ({data: messages}) => {
   try {
     if (!generator) {
-      self.postMessage({status: 'Downloading model on first use…'});
       const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
       env.allowLocalModels = false;
       env.backends.onnx.wasm.numThreads = 1;
       generator = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-360M-Instruct', {
-        device: 'wasm', dtype: 'q4',
-        progress_callback: p => {
-          if (p.status === 'progress' && Number.isFinite(p.progress)) {
-            self.postMessage({status: 'Loading ' + p.file.split('/').pop() + ' · ' + Math.round(p.progress) + '%'});
-          }
-        }
+        device: 'wasm', dtype: 'q4'
       });
     }
-    self.postMessage({status: 'Generating locally…'});
     self.postMessage({answer: await makeReply(messages.at(-1).content)});
   } catch (error) {
     self.postMessage({error: error.message || String(error)});
