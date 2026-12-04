@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(gh api -X PUT repos/laozhuca/neolink/pulls/*/merge*)"
+      "Bash(gh api -X PUT repos/laozhuca/neolink/pulls/*/merge*)",
+      "Bash(git push origin gh-pages)",
+      "Bash(git push -q origin gh-pages)",
+      "Bash(git -c push.negotiate=true push origin gh-pages)",
+      "Bash(git -c push.negotiate=true push -q origin gh-pages)"
     ]
   }
 }
