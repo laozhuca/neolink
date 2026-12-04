@@ -40,7 +40,11 @@ let width, height, rowHeight, pitch, offset = 0;
 let elapsed = 0;
 let lastTime = 0;
 let animation;
-let fadeUntil = 0;
+// While raining, columns keep starting new streams; once stopped, each column
+// lets its current stream finish and the canvas hides when nothing is left.
+let raining = false;
+const startSpread = 3;
+const stopSpread = 1.5;
 
 // Answer letters arrive as drops: each one is a stream of its column that
 // falls exactly like the others and stops on its character's place.
@@ -52,8 +56,8 @@ function makeColumn(x, rows) {
   const speed = random(7, 15);
   const period = Math.max(rows / speed, random(6, 16));
   return {
-    // A random point in its cycle, so the rain starts already in full flow.
-    x, speed, period, delay: -random(0, period),
+    // Each column sends its first stream down at its own moment.
+    x, speed, period, delay: random(0, startSpread), stopAt: Infinity,
     blankChance: random(0.12, 0.42),
     cells: Array.from({length: rows}, () => ({pass: null})),
     claims: []
@@ -110,6 +114,8 @@ function resize() {
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  // A drain in progress simply ends; there is no layout to finish it in.
+  if (!raining) canvas.classList.remove('active');
   // Text at or above 16px keeps iOS Safari from zooming when the prompt gets focus.
   rowHeight = Math.max(16 * tileHeight / atlasFontSize, Math.min(40, height / 25.5));
   root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
@@ -154,18 +160,22 @@ function claimColumns() {
 function draw(delta) {
   elapsed += delta;
   // Show a still frame when the user prefers reduced motion.
-  const frameTime = motion.matches ? Math.max(elapsed, 0.75) : elapsed;
+  const frameTime = motion.matches ? Math.max(elapsed, startSpread + 1) : elapsed;
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, width, height);
   const glyphWidth = rowHeight * tileWidth / tileHeight;
   claimColumns();
+  let lit = 0;
   for (const column of columns) {
     const columnTime = frameTime - column.delay;
     for (let row = 0; row < column.cells.length; row++) {
       // Each row lights up a little later than its neighbor above it.
       const time = columnTime - row / column.speed;
+      if (time < 0) break;
       const pass = Math.floor(time / column.period);
+      // A stopped column starts no new stream, but its last one falls on.
+      if (column.delay + pass * column.period >= column.stopAt) continue;
       const age = time - pass * column.period;
       if (age >= holdTime + fadeTime) continue;
       const centre = (row + 0.5) * rowHeight;
@@ -175,12 +185,17 @@ function draw(delta) {
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
       drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth);
+      lit++;
     }
   }
-  drawLanders(glyphWidth);
+  lit += drawLanders(glyphWidth);
+  if (!raining && lit === 0 && columns.every(column => elapsed >= column.stopAt)) {
+    canvas.classList.remove('active');
+  }
 }
 
 function drawLanders(glyphWidth) {
+  let lit = 0;
   for (const drop of landers) {
     const time = elapsed - drop.start;
     if (time < 0) continue;
@@ -201,11 +216,13 @@ function drawLanders(glyphWidth) {
       if (cell.pass === null) startCell(cell, 0, drop.blankChance);
       if (cell.blank) continue;
       drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth);
+      lit++;
     }
   }
   if (landing && landers.every(drop => drop.landedAt !== null && elapsed - drop.landedAt >= settleTime)) {
     finishLanding();
   }
+  return lit;
 }
 
 // Show every character that has not landed yet; with clear, drop the streams too.
@@ -244,7 +261,7 @@ export function landText(targets, onLand) {
       });
     });
     landing = {onLand, resolve};
-    if (!landers.length || motion.matches || document.hidden || !canvas.classList.contains('active')) {
+    if (!landers.length || motion.matches || document.hidden || !raining) {
       finishLanding(true);
     }
   });
@@ -255,26 +272,30 @@ function tick(time) {
     draw(Math.min((time - lastTime) / 1000, 0.12));
     lastTime = time;
   }
-  if (canvas.classList.contains('active') || time < fadeUntil) animation = requestAnimationFrame(tick);
+  if (canvas.classList.contains('active')) animation = requestAnimationFrame(tick);
 }
 
 function schedule() {
   cancelAnimationFrame(animation);
   lastTime = performance.now();
-  const running = canvas.classList.contains('active') || lastTime < fadeUntil;
-  if (running && !motion.matches && !document.hidden) animation = requestAnimationFrame(tick);
+  if (canvas.classList.contains('active') && !motion.matches && !document.hidden) animation = requestAnimationFrame(tick);
 }
 
 export function setRainActive(active) {
-  canvas.classList.toggle('active', active);
-  if (active) {
+  if (active === raining) return;
+  raining = active;
+  if (active && canvas.classList.contains('active') && !motion.matches) {
+    // Still draining: the columns just carry on raining.
+    for (const column of columns) column.stopAt = Infinity;
+  } else if (active) {
     elapsed = 0;
     finishLanding(true);
+    canvas.classList.add('active');
     resetColumns();
   } else {
     finishLanding();
-    // Keep the streams moving while the canvas fades out (see style.css).
-    fadeUntil = performance.now() + 700;
+    if (motion.matches) canvas.classList.remove('active');
+    for (const column of columns) column.stopAt = elapsed + random(0, stopSpread);
   }
   schedule();
 }
