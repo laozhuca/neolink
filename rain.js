@@ -76,7 +76,7 @@ function resize() {
   for (let x = 0; x < width; x += pitch) {
     columns.push(makeColumn(x, rows));
   }
-  draw(0);
+  if (canvas.classList.contains('active')) draw(0);
 }
 
 function draw(delta) {
@@ -128,7 +128,13 @@ function tick(time) {
 function schedule() {
   cancelAnimationFrame(animation);
   lastTime = performance.now();
-  if (!motion.matches && !document.hidden) animation = requestAnimationFrame(tick);
+  if (canvas.classList.contains('active') && !motion.matches && !document.hidden) animation = requestAnimationFrame(tick);
+}
+
+export function setRainActive(active) {
+  canvas.classList.toggle('active', active);
+  if (active) draw(0);
+  schedule();
 }
 
 new ResizeObserver(resize).observe(canvas);
