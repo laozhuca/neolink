@@ -89,13 +89,9 @@ form.addEventListener('submit', event => {
   if (!text || reply.getAttribute('aria-busy') === 'true') return;
   try {
     if (!worker) {
-      worker = new Worker(new URL('./model.js?v=6', import.meta.url), {type: 'module'});
+      worker = new Worker(new URL('./model.js?v=7', import.meta.url), {type: 'module'});
       worker.onmessage = ({data}) => {
-        if (typeof data.progress === 'number') {
-          if (reply.getAttribute('aria-busy') === 'true') reply.textContent = `Loading the model… ${data.progress}%`;
-        } else if (data.ready) {
-          if (reply.getAttribute('aria-busy') === 'true') reply.textContent = '';
-        } else if (data.error) finish('Could not generate a reply. ' + data.error);
+        if (data.error) finish('Could not generate a reply. ' + data.error);
         else if (typeof data.answer === 'string') finish(data.answer);
       };
       worker.onerror = event => {
