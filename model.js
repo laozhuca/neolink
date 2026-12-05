@@ -28,6 +28,20 @@ const filler = new Set('a an the to of in at by on and or i im my me you your we
 const offVoice = /\b(ai|as an ai|language model|assistant|i'm sorry|i am sorry|i can't|i cannot|sure|certainly|here is|here's|riddle|message|subject|neolink)\b/i;
 const tries = 2;
 let generator;
+let loader;
+// Download progress counts the model weights only: the other files are tiny.
+const files = new Map();
+let shown = -1;
+function report(event) {
+  if (event.status !== 'progress' || !/\.onnx/.test(event.file) || !event.total) return;
+  files.set(event.file, [event.loaded, event.total]);
+  let loaded = 0, total = 0;
+  for (const [done, size] of files.values()) { loaded += done; total += size; }
+  const percent = Math.floor(loaded / total * 100);
+  if (percent === shown) return;
+  shown = percent;
+  self.postMessage({progress: loaded / total});
+}
 let onGpu = false;
 const cpuOnly = new URL(self.location.href).searchParams.has('cpu');
 
@@ -117,7 +131,7 @@ async function loadGenerator(pipeline) {
     try {
       // Half-precision weights are a smaller download, where the GPU supports them.
       const dtype = adapter.features.has('shader-f16') ? 'q4f16' : 'q4';
-      const gpu = await pipeline('text-generation', model, {device: 'webgpu', dtype});
+      const gpu = await pipeline('text-generation', model, {device: 'webgpu', dtype, progress_callback: report});
       await gpu([{role: 'user', content: 'hi'}], {max_new_tokens: 1});
       onGpu = true;
       return gpu;
@@ -131,17 +145,33 @@ async function loadGenerator(pipeline) {
 // On the CPU, 8-bit weights peak at about 1.7 GB of memory against 2.3 GB for
 // 4-bit ones, and answer faster. Phones need the lower peak.
 function loadCpu(pipeline) {
-  return pipeline('text-generation', model, {device: 'wasm', dtype: 'q8'});
+  return pipeline('text-generation', model, {device: 'wasm', dtype: 'q8', progress_callback: report});
 }
 
-self.onmessage = async ({data: messages}) => {
+// Load once; a failed load is tried again with the next message.
+function load() {
+  loader ??= (async () => {
+    const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
+    env.allowLocalModels = false;
+    env.backends.onnx.wasm.numThreads = 1;
+    generator = await loadGenerator(pipeline);
+  })().catch(error => {
+    loader = undefined;
+    throw error;
+  });
+  return loader;
+}
+
+// {load: true} loads the model and answers {ready: true}; a list of chat
+// messages answers the last one.
+self.onmessage = async ({data}) => {
   try {
-    if (!generator) {
-      const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
-      env.allowLocalModels = false;
-      env.backends.onnx.wasm.numThreads = 1;
-      generator = await loadGenerator(pipeline);
+    await load();
+    if (data.load) {
+      self.postMessage({ready: true});
+      return;
     }
+    const messages = data;
     let answer;
     try {
       answer = await makeReply(messages.at(-1).content);

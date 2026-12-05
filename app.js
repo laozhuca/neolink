@@ -5,7 +5,9 @@ const reply = document.querySelector('#reply');
 const form = input.form;
 const cursor = document.querySelector('#cursor');
 const measure = document.querySelector('#measure');
+const progress = document.querySelector('#progress');
 let worker;
+let loading = true;
 function setBusy(active) {
   reply.setAttribute('aria-busy', String(active));
   // The prompt cursor disappears while the code rains.
@@ -83,26 +85,63 @@ async function finish(text) {
     focusPrompt();
   }
 }
+// The prompt appears once the model is ready, or with the error if it is not.
+function doneLoading(error) {
+  if (!loading) return;
+  loading = false;
+  document.documentElement.classList.remove('loading');
+  if (error) {
+    reply.textContent = error;
+    reply.scrollTop = 0;
+  }
+  setRainActive(false);
+  positionCursor();
+  focusPrompt();
+}
+
+function showProgress(share) {
+  const percent = Math.round(share * 100);
+  progress.style.setProperty('--loaded', share);
+  progress.setAttribute('aria-valuenow', percent);
+  progress.classList.toggle('full', percent >= 100);
+}
+
+function startWorker() {
+  // iPhones and iPads run the model on the CPU: their WebGPU runs out of memory.
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  worker = new Worker(new URL('./model.js?v=13' + (apple ? '&cpu' : ''), import.meta.url), {type: 'module'});
+  worker.onmessage = ({data}) => {
+    if (typeof data.progress === 'number') showProgress(data.progress);
+    else if (data.ready) doneLoading();
+    else if (loading && data.error) doneLoading('Could not load the model. ' + data.error);
+    else if (data.error) finish('Could not generate a reply. ' + data.error);
+    else if (typeof data.answer === 'string') finish(data.answer);
+  };
+  worker.onerror = event => {
+    worker.terminate();
+    worker = undefined;
+    const message = event.message || 'The model stopped. Please try again.';
+    if (loading) doneLoading(message);
+    else finish(message);
+  };
+}
+
+// Load the model as soon as the page opens; the rain plays meanwhile.
+try {
+  startWorker();
+  worker.postMessage({load: true});
+  setRainActive(true);
+} catch (error) {
+  doneLoading(error.message);
+}
+
 form.addEventListener('submit', event => {
   event.preventDefault();
   const text = input.value.trim();
-  if (!text || reply.getAttribute('aria-busy') === 'true') return;
+  if (!text || loading || reply.getAttribute('aria-busy') === 'true') return;
   try {
-    if (!worker) {
-      // iPhones and iPads run the model on the CPU: their WebGPU runs out of memory.
-      const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-      worker = new Worker(new URL('./model.js?v=12' + (apple ? '&cpu' : ''), import.meta.url), {type: 'module'});
-      worker.onmessage = ({data}) => {
-        if (data.error) finish('Could not generate a reply. ' + data.error);
-        else if (typeof data.answer === 'string') finish(data.answer);
-      };
-      worker.onerror = event => {
-        worker.terminate();
-        worker = undefined;
-        finish(event.message || 'The model stopped. Please try again.');
-      };
-    }
+    if (!worker) startWorker();
     setBusy(true);
     reply.textContent = '';
     worker.postMessage([{role: 'user', content: text}]);
