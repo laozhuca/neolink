@@ -32,7 +32,10 @@ let loader;
 // Download progress counts the model weights only: the other files are tiny.
 const files = new Map();
 let shown = -1;
+// The model files this load uses, as paths under the model host.
+const used = new Set();
 function report(event) {
+  if (event.name && event.file) used.add(`${event.name}/resolve/main/${event.file}`);
   if (event.status !== 'progress' || !/\.onnx/.test(event.file) || !event.total) return;
   files.set(event.file, [event.loaded, event.total]);
   let loaded = 0, total = 0;
@@ -147,6 +150,8 @@ async function loadGenerator(pipeline) {
 // On the CPU, 8-bit weights peak at about 1.7 GB of memory against 2.3 GB for
 // 4-bit ones, and answer faster. Phones need the lower peak.
 function loadCpu(pipeline) {
+  // Files of a GPU attempt that failed are not kept.
+  used.clear();
   return pipeline('text-generation', model, {device: 'wasm', dtype: 'q8', progress_callback: report});
 }
 
@@ -178,6 +183,20 @@ async function answers(url, timeout) {
   }
 }
 
+// Delete model weights this browser no longer uses, such as those of an older
+// version of the page or of the other model. They can fill the site's storage
+// until the browser cannot keep the current model, and then it is downloaded
+// again on every visit.
+async function prune() {
+  try {
+    const cache = await caches.open('transformers-cache');
+    for (const request of await cache.keys()) {
+      const path = new URL(request.url).pathname;
+      if (/\.onnx/.test(path) && ![...used].some(file => path.endsWith(file))) await cache.delete(request);
+    }
+  } catch {}
+}
+
 // Load once; a failed load is tried again with the next message.
 function load() {
   loader ??= (async () => {
@@ -200,6 +219,7 @@ self.onmessage = async ({data}) => {
     await load();
     if (data.load) {
       self.postMessage({ready: true});
+      prune();
       return;
     }
     const messages = data;
