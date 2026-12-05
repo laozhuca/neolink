@@ -45,6 +45,8 @@ let animation;
 let raining = false;
 const startSpread = 6;
 const dropOut = [0.15, 1.2];
+// The rain keeps falling this long after the answer is revealed, then drops out.
+const linger = 0.5;
 let dropOutAt = Infinity;
 
 // Answer letters arrive as drops: each one is a stream of its column that
@@ -305,7 +307,7 @@ export function setRainActive(active) {
     resetColumns();
   } else {
     finishLanding();
-    dropOutAt = elapsed;
+    dropOutAt = elapsed + linger;
     if (motion.matches) canvas.classList.remove('active');
   }
   schedule();
