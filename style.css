@@ -29,12 +29,14 @@ output .landed { animation: land .25s ease-out; }
 @keyframes land { from { color: var(--rain-tip); text-shadow: 0 0 calc(var(--rain-font-size, 18px) / 4) var(--rain-glow); } }
 output { transform-origin: bottom left; display: block; align-self: flex-start; max-width: min(80ch, 100%); max-height: 42%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
 output:empty { display: none; }
-/* While the model loads, a bar stands where the prompt will be. */
-#progress { display: none; position: relative; height: 3px; margin-top: calc(.8em - 1px); background: #0c2a14; box-shadow: var(--glyph-glow); }
-#progress > div { height: 100%; background: var(--rain-ink); transform-origin: left; transform: scaleX(var(--loaded, 0)); transition: transform .3s ease-out; }
+/* While the model loads, a glowing horizon spreads out from the middle of the screen. */
+#progress { display: none; position: fixed; left: clamp(18px, 3vw, 54px); right: clamp(18px, 3vw, 54px); top: 50%; height: 2px; background: #06180b; }
+#progress > div { height: 100%; background: var(--rain-tip); transform: scaleX(var(--loaded, 0)); transition: transform .3s ease-out;
+  box-shadow: 0 0 6px 1px var(--rain-glow), 0 0 24px 4px var(--rain-glow), 0 0 60px 10px rgba(54, 218, 96, .35); }
+#progress > span { position: absolute; left: 0; right: 0; top: 1.2em; text-align: center; color: var(--rain-ink); text-shadow: var(--glyph-glow); font-variant-numeric: tabular-nums; transform: scaleY(var(--rain-stretch-y)); }
 /* Downloaded: the model is still being prepared. */
 #progress.full > div { animation: prepare 1.2s ease-in-out infinite alternate; }
-@keyframes prepare { to { background: var(--rain-tip); } }
+@keyframes prepare { to { opacity: .55; } }
 .loading #progress { display: block; }
 .loading form { display: none; }
 @media (prefers-reduced-motion: reduce) { #cursor, output .landed, #progress.full > div { animation: none; } #progress > div { transition: none; } }
