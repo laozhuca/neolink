@@ -156,7 +156,7 @@ function startWorker() {
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const options = (apple ? '&cpu' : '') + (apple || recall(smallMark) ? '&small' : '');
-  worker = new Worker(new URL('./model.js?v=16' + options, import.meta.url), {type: 'module'});
+  worker = new Worker(new URL('./model.js?v=17' + options, import.meta.url), {type: 'module'});
   worker.onmessage = ({data}) => {
     if (typeof data.progress === 'number') showProgress(data.progress);
     else if (data.ready) doneLoading();
@@ -172,6 +172,9 @@ function startWorker() {
     else finish(message);
   };
 }
+
+// Ask the browser to keep the saved model rather than clear it under pressure.
+navigator.storage?.persist?.().catch(() => {});
 
 // Load the model as soon as the page opens, behind the loading horizon.
 try {
