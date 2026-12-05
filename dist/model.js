@@ -150,11 +150,15 @@ function loadCpu(pipeline) {
   return pipeline('text-generation', model, {device: 'wasm', dtype: 'q8', progress_callback: report});
 }
 
-// huggingface.co is blocked in some places, mainland China among them. When it
-// does not answer in time, the model comes from hf-mirror.com, a community
-// mirror of the same files. A copy already in the browser cache is used as is.
+// huggingface.co is blocked in mainland China. There, when it does not answer
+// in time, the model comes from hf-mirror.com, a community mirror of the same
+// files. Everywhere else it always comes from huggingface.co, whose servers are
+// close to every visitor. A copy already in the browser cache is used as is.
 const mirror = 'https://hf-mirror.com/';
+// Mainland China's time zones; Hong Kong, Macau and Taipei have their own.
+const mainlandChina = new Set(['Asia/Shanghai', 'Asia/Chongqing', 'Asia/Chungking', 'Asia/Harbin', 'Asia/Urumqi', 'Asia/Kashgar', 'PRC']);
 async function chooseHost(env) {
+  if (!mainlandChina.has(Intl.DateTimeFormat().resolvedOptions().timeZone)) return;
   const probe = `${env.remoteHost}${model}/resolve/main/config.json`;
   const cached = await caches.open('transformers-cache').then(cache => cache.match(probe)).catch(() => null);
   if (cached || await answers(probe, 5000)) return;
