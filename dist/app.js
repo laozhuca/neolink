@@ -151,10 +151,11 @@ function showProgress(share) {
 }
 
 function startWorker() {
-  // iPhones and iPads run the model on the CPU: their WebGPU runs out of memory.
+  // iPhones and iPads run the smaller model on the CPU: Safari there kills the
+  // page while preparing the larger one, which needs about 1.5 GB.
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const options = (apple ? '&cpu' : '') + (recall(smallMark) ? '&small' : '');
+  const options = (apple ? '&cpu' : '') + (apple || recall(smallMark) ? '&small' : '');
   worker = new Worker(new URL('./model.js?v=16' + options, import.meta.url), {type: 'module'});
   worker.onmessage = ({data}) => {
     if (typeof data.progress === 'number') showProgress(data.progress);
