@@ -43,7 +43,8 @@ function report(event) {
   self.postMessage({progress: loaded / total});
 }
 let onGpu = false;
-const cpuOnly = new URL(self.location.href).searchParams.has('cpu');
+const options = new URL(self.location.href).searchParams;
+const cpuOnly = options.has('cpu');
 
 function words(text) {
   return text.match(/[\p{L}\p{N}]+/gu) || [];
@@ -122,7 +123,8 @@ async function makeReply(signal) {
 
 // Run on the graphics card where the browser offers WebGPU, and on the CPU
 // otherwise or if the GPU fails to load the model.
-const model = 'HuggingFaceTB/SmolLM2-360M-Instruct';
+// The smaller model is for browsers that ran out of memory with the larger one.
+const model = options.has('small') ? 'HuggingFaceTB/SmolLM2-135M-Instruct' : 'HuggingFaceTB/SmolLM2-360M-Instruct';
 
 async function loadGenerator(pipeline) {
   const adapter = cpuOnly ? null : await navigator.gpu?.requestAdapter().catch(() => null);
