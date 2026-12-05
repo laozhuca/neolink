@@ -53,6 +53,11 @@ let dropOutAt = Infinity;
 // falls exactly like the others and stops on its character's place.
 const settleTime = 0.25;
 let landers = [];
+
+// The prompt resolves into rain as it is sent: each character turns into the
+// head of a stream that falls from its place, the reverse of an answer drop.
+const letterFade = 0.3;
+let leavers = [];
 let landing = null;
 
 function makeColumn(x, rows) {
@@ -121,8 +126,11 @@ function resize() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (width === w && height === h && canvas.width === Math.round(w * ratio)) return;
-  // Letter positions no longer hold once the layout changes.
+  // Letter positions no longer hold once the layout changes. A prompt's
+  // streams keep falling when only the height changes, as when a phone's
+  // keyboard closes on sending.
   finishLanding(true);
+  if (w !== width) leavers = [];
   width = w;
   height = h;
   canvas.width = Math.round(width * ratio);
@@ -135,7 +143,10 @@ function resize() {
   root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
   pitch = rowHeight * 0.47;
   root.style.setProperty('--rain-pitch', `${pitch}px`);
-  if (canvas.classList.contains('active')) resetColumns();
+  if (canvas.classList.contains('active')) {
+    resetColumns();
+    for (const drop of leavers) drop.column = nearestColumn(drop.x);
+  }
 }
 
 function resetColumns() {
@@ -157,7 +168,7 @@ function nearestColumn(x) {
 // Mark where each answer drop is lit, so its column's own rain gives way to it.
 function claimColumns() {
   for (const column of columns) column.claims.length = 0;
-  for (const drop of landers) {
+  for (const drop of [...landers, ...leavers]) {
     const time = elapsed - drop.start;
     if (time < 0 || !drop.column) continue;
     const last = drop.cells.length - 1;
@@ -198,8 +209,45 @@ function draw(delta) {
       drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth, column.out, Math.min(column.quietAt, dropOutAt));
     }
   }
+  drawLeavers(glyphWidth);
   drawLanders(glyphWidth);
   if (elapsed >= dropOutAt + dropOut[1]) canvas.classList.remove('active');
+}
+
+function drawLeavers(glyphWidth) {
+  for (const drop of leavers) {
+    const time = elapsed - drop.start;
+    // The character stays until its stream starts, then fades as the stream's
+    // pale head takes its place.
+    if (time < letterFade) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, 1 - time / letterFade);
+      ctx.font = `${type.fontWeight} ${rowHeight * atlasFontSize / tileHeight}px ${type.fontFamily}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = type.getPropertyValue('--rain-ink').trim();
+      ctx.shadowColor = type.getPropertyValue('--rain-glow').trim();
+      ctx.shadowBlur = Number(type.getPropertyValue('--rain-blur')) * rowHeight / tileHeight;
+      ctx.translate(drop.x, drop.top);
+      ctx.scale(1, stretchY);
+      ctx.fillText(drop.character, 0, 0);
+      ctx.restore();
+    }
+    if (time < 0) continue;
+    for (let j = 0; j < drop.cells.length; j++) {
+      const age = time - j / drop.speed;
+      if (age < 0) break;
+      if (age >= holdTime + fadeTime) continue;
+      const cell = drop.cells[j];
+      if (cell.pass === null) {
+        startCell(cell, 0, drop.blankChance);
+        // The first cell always shows, so each character visibly turns to code.
+        if (j === 0) cell.blank = false;
+      }
+      if (cell.blank) continue;
+      drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth, drop.out);
+    }
+  }
 }
 
 function drawLanders(glyphWidth) {
@@ -250,6 +298,28 @@ function finishLanding(clear) {
     resolve();
   }
   if (clear) landers = [];
+}
+
+// Turn each character of the sent prompt ({x, y} centre in viewport pixels,
+// character) into a stream falling from its place.
+export function dissolveText(targets) {
+  leavers = [];
+  if (motion.matches || document.hidden || !raining || !columns.length) return;
+  leavers = targets.map(target => {
+    const column = nearestColumn(target.x);
+    const count = Math.max(1, Math.ceil((height - target.y) / rowHeight) + 1);
+    return {
+      column,
+      character: target.character,
+      x: target.x,
+      top: target.y,
+      speed: column ? column.speed : random(7, 15),
+      blankChance: column ? column.blankChance : 0.25,
+      start: elapsed + random(0, 0.35),
+      out: random(...dropOut),
+      cells: Array.from({length: count}, () => ({pass: null}))
+    };
+  });
 }
 
 // Send one stream onto each target ({x, y} centre in viewport pixels).
@@ -324,6 +394,7 @@ export function setRainActive(active) {
     elapsed = 0;
     dropOutAt = Infinity;
     finishLanding(true);
+    leavers = [];
     canvas.classList.add('active');
     resetColumns();
   } else {

@@ -1,4 +1,4 @@
-import {setRainActive, landText} from './rain.js?v=22';
+import {setRainActive, landText, dissolveText} from './rain.js?v=23';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -50,6 +50,23 @@ const graphemes = 'Segmenter' in Intl ? new Intl.Segmenter() : null;
 
 function splitCharacters(text) {
   return graphemes ? Array.from(graphemes.segment(text), part => part.segment) : Array.from(text);
+}
+
+// Where each visible character of the prompt sits, so it can turn into rain.
+function promptCharacters() {
+  const box = input.getBoundingClientRect();
+  const spacing = parseFloat(getComputedStyle(input).letterSpacing) || 0;
+  const y = (box.top + box.bottom) / 2;
+  const characters = [];
+  let x = box.left - input.scrollLeft;
+  for (const character of splitCharacters(input.value)) {
+    measure.textContent = character;
+    const width = measure.offsetWidth;
+    const centre = x + (width - spacing) / 2;
+    if (character.trim() && centre > box.left && centre < box.right) characters.push({x: centre, y, character});
+    x += width;
+  }
+  return characters;
 }
 
 // Lay the answer out hidden, then let one rain drop fall onto each character.
@@ -171,7 +188,9 @@ form.addEventListener('submit', event => {
     if (!worker) startWorker();
     // On touch screens, put the keyboard away while the agent thinks.
     if (matchMedia('(pointer: coarse)').matches) input.blur();
+    const leaving = promptCharacters();
     setBusy(true);
+    dissolveText(leaving);
     reply.textContent = '';
     worker.postMessage([{role: 'user', content: text}]);
     input.value = '';
