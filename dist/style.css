@@ -27,7 +27,7 @@ output .pending { opacity: 0; }
 /* A letter flashes pale as its drop lands, like the leading edge of a stream. */
 output .landed { animation: land .25s ease-out; }
 @keyframes land { from { color: var(--rain-tip); text-shadow: 0 0 calc(var(--rain-font-size, 18px) / 4) var(--rain-glow); } }
-output { transform-origin: bottom left; display: block; align-self: flex-start; max-width: min(80ch, 100%); max-height: 42%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
+output { transform-origin: bottom right; display: block; align-self: flex-end; text-align: right; max-width: min(80ch, 100%); max-height: 42%; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: auto; }
 output:empty { display: none; }
 /* While the model loads, a glowing horizon spreads out from the middle of the screen. */
 #progress { display: none; position: fixed; left: clamp(18px, 3vw, 54px); right: clamp(18px, 3vw, 54px); top: 50%; height: 2px; background: #06180b; }
