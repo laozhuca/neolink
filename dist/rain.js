@@ -26,7 +26,7 @@ ink.textBaseline = 'middle';
     ink.save();
     ink.translate((i + 0.5) * tileWidth, (tone + 0.5) * tileHeight);
     ink.scale(i % 3 === 0 ? -1 : 1, stretchY);
-    ink.fillText(glyph, 0, 0, 15);
+    ink.fillText(glyph, 0, 0, 12);
     ink.restore();
   });
 });
@@ -210,13 +210,16 @@ function drawLanders(glyphWidth) {
     for (let j = 0; j <= last; j++) {
       const age = time - j / drop.speed;
       if (age < 0) break;
-      // The last cell is the character itself, shown by the page.
-      if (j === last) {
-        if (drop.landedAt === null) {
-          drop.landedAt = elapsed;
-          landing?.onLand(drop);
+      // A character's own cell is shown by the page: the stream drops it there
+      // as it passes and goes on to the next one below. The last is the lowest.
+      const target = drop.stops.get(j);
+      if (target) {
+        if (!target.landed) {
+          target.landed = true;
+          landing?.onLand(target);
+          if (j === last) drop.landedAt = elapsed;
         }
-        break;
+        continue;
       }
       if (age >= holdTime + fadeTime) continue;
       const cell = drop.cells[j];
@@ -236,10 +239,13 @@ function finishLanding(clear) {
     const {onLand, resolve} = landing;
     landing = null;
     for (const drop of landers) {
-      if (drop.landedAt === null) {
-        drop.landedAt = elapsed;
-        onLand(drop);
+      for (const target of drop.stops.values()) {
+        if (!target.landed) {
+          target.landed = true;
+          onLand(target);
+        }
       }
+      drop.landedAt ??= elapsed;
     }
     resolve();
   }
@@ -253,19 +259,34 @@ export function landText(targets, onLand) {
   return new Promise(resolve => {
     // A short spread, so the last letter is not kept waiting.
     const spread = Math.min(1.2, 0.4 + targets.length * 0.02);
-    landers = targets.map(target => {
+    // One stream per column: on a narrow screen the answer wraps, and a
+    // column holding letters on several lines drops them all, top line first.
+    const streams = new Map();
+    for (const target of targets) {
       const column = nearestColumn(target.x);
-      const count = Math.floor((target.y + rowHeight / 2) / rowHeight) + 1;
-      return Object.assign(target, {
-        column,
+      const key = column || target;
+      if (!streams.has(key)) streams.set(key, {column, targets: []});
+      streams.get(key).targets.push(target);
+    }
+    landers = [...streams.values()].map(({column, targets: group}) => {
+      const lowest = group.reduce((a, b) => (b.y > a.y ? b : a));
+      const count = Math.floor((lowest.y + rowHeight / 2) / rowHeight) + 1;
+      const top = lowest.y - (count - 1) * rowHeight;
+      const stops = new Map();
+      for (const target of group) {
+        target.landed = false;
+        stops.set(Math.max(0, Math.min(count - 1, Math.round((target.y - top) / rowHeight))), target);
+      }
+      return {
+        column, stops, top,
+        x: lowest.x,
         speed: column ? column.speed : random(7, 15),
         blankChance: column ? column.blankChance : 0.25,
         start: elapsed + random(0, spread),
         out: random(...dropOut),
-        top: target.y - (count - 1) * rowHeight,
         cells: Array.from({length: count}, () => ({pass: null})),
         landedAt: null
-      });
+      };
     });
     // Each answer drop takes the place of a background stream, which drops out
     // as the answer drop starts, so the rain stays about as dense as before.
