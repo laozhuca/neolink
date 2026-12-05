@@ -169,6 +169,8 @@ form.addEventListener('submit', event => {
   if (!text || loading || reply.getAttribute('aria-busy') === 'true') return;
   try {
     if (!worker) startWorker();
+    // On touch screens, put the keyboard away while the agent thinks.
+    if (matchMedia('(pointer: coarse)').matches) input.blur();
     setBusy(true);
     reply.textContent = '';
     worker.postMessage([{role: 'user', content: text}]);
