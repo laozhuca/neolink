@@ -125,7 +125,13 @@ async function loadGenerator(pipeline) {
       console.warn('WebGPU failed, using the CPU instead:', error);
     }
   }
-  return pipeline('text-generation', model, {device: 'wasm', dtype: 'q4'});
+  return loadCpu(pipeline);
+}
+
+// On the CPU, 8-bit weights peak at about 1.7 GB of memory against 2.3 GB for
+// 4-bit ones, and answer faster. Phones need the lower peak.
+function loadCpu(pipeline) {
+  return pipeline('text-generation', model, {device: 'wasm', dtype: 'q8'});
 }
 
 self.onmessage = async ({data: messages}) => {
@@ -145,7 +151,7 @@ self.onmessage = async ({data: messages}) => {
       console.warn('WebGPU failed, using the CPU instead:', error);
       onGpu = false;
       const {pipeline} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
-      generator = await pipeline('text-generation', model, {device: 'wasm', dtype: 'q4'});
+      generator = await loadCpu(pipeline);
       answer = await makeReply(messages.at(-1).content);
     }
     self.postMessage({answer});
