@@ -92,7 +92,7 @@ form.addEventListener('submit', event => {
       // iPhones and iPads run the model on the CPU: their WebGPU runs out of memory.
       const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
         (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-      worker = new Worker(new URL('./model.js?v=11' + (apple ? '&cpu' : ''), import.meta.url), {type: 'module'});
+      worker = new Worker(new URL('./model.js?v=12' + (apple ? '&cpu' : ''), import.meta.url), {type: 'module'});
       worker.onmessage = ({data}) => {
         if (data.error) finish('Could not generate a reply. ' + data.error);
         else if (typeof data.answer === 'string') finish(data.answer);
