@@ -28,6 +28,8 @@ const filler = new Set('a an the to of in at by on and or i im my me you your we
 const offVoice = /\b(ai|as an ai|language model|assistant|i'm sorry|i am sorry|i can't|i cannot|sure|certainly|here is|here's|riddle|message|subject|neolink)\b/i;
 const tries = 2;
 let generator;
+let onGpu = false;
+const cpuOnly = new URL(self.location.href).searchParams.has('cpu');
 
 function words(text) {
   return text.match(/[\p{L}\p{N}]+/gu) || [];
@@ -106,9 +108,10 @@ async function makeReply(signal) {
 
 // Run on the graphics card where the browser offers WebGPU, and on the CPU
 // otherwise or if the GPU fails to load the model.
+const model = 'HuggingFaceTB/SmolLM2-360M-Instruct';
+
 async function loadGenerator(pipeline) {
-  const model = 'HuggingFaceTB/SmolLM2-360M-Instruct';
-  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
+  const adapter = cpuOnly ? null : await navigator.gpu?.requestAdapter().catch(() => null);
   // A software fallback adapter is slower than the CPU path, so skip it.
   if (adapter && !(adapter.info?.isFallbackAdapter ?? adapter.isFallbackAdapter)) {
     try {
@@ -116,6 +119,7 @@ async function loadGenerator(pipeline) {
       const dtype = adapter.features.has('shader-f16') ? 'q4f16' : 'q4';
       const gpu = await pipeline('text-generation', model, {device: 'webgpu', dtype});
       await gpu([{role: 'user', content: 'hi'}], {max_new_tokens: 1});
+      onGpu = true;
       return gpu;
     } catch (error) {
       console.warn('WebGPU failed, using the CPU instead:', error);
@@ -132,7 +136,19 @@ self.onmessage = async ({data: messages}) => {
       env.backends.onnx.wasm.numThreads = 1;
       generator = await loadGenerator(pipeline);
     }
-    self.postMessage({answer: await makeReply(messages.at(-1).content)});
+    let answer;
+    try {
+      answer = await makeReply(messages.at(-1).content);
+    } catch (error) {
+      if (!onGpu) throw error;
+      // The GPU failed mid-reply: answer on the CPU from now on.
+      console.warn('WebGPU failed, using the CPU instead:', error);
+      onGpu = false;
+      const {pipeline} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
+      generator = await pipeline('text-generation', model, {device: 'wasm', dtype: 'q4'});
+      answer = await makeReply(messages.at(-1).content);
+    }
+    self.postMessage({answer});
   } catch (error) {
     self.postMessage({error: error.message || String(error)});
   }
