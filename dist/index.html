@@ -1,15 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
   <meta name="theme-color" content="#000000">
   <title>NeoLink</title>
-  <link rel="stylesheet" href="./style.css?v=12">
+  <link rel="stylesheet" href="./style.css?v=13">
 </head>
 <body>
   <canvas id="rain" aria-hidden="true"></canvas>
   <main>
+    <div id="progress" role="progressbar" aria-label="Loading the model" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
     <form aria-label="Ask NeoLink">
       <input id="prompt" aria-label="Message to NeoLink. Press Enter to send." type="text" enterkeyhint="send" autocomplete="off" maxlength="8000" spellcheck="false" autofocus>
       <span id="measure" aria-hidden="true"></span>
@@ -17,6 +18,6 @@
     </form>
     <output id="reply" aria-label="NeoLink response" aria-live="polite"></output>
   </main>
-  <script type="module" src="./app.js?v=29"></script>
+  <script type="module" src="./app.js?v=30"></script>
 </body>
 </html>
