@@ -61,7 +61,9 @@ function makeColumn(x, rows) {
     x, speed, period, delay: random(0, startSpread), out: random(...dropOut),
     blankChance: random(0.12, 0.42),
     cells: Array.from({length: rows}, () => ({pass: null})),
-    claims: []
+    claims: [],
+    // Set when the column drops out to make room for an answer drop.
+    quietAt: Infinity
   };
 }
 
@@ -75,13 +77,14 @@ function startCell(cell, pass, blankChance) {
 }
 
 // Draw one lit cell: it appears, holds, fades, and may flicker to a new glyph.
-// After the reveal, cells that were not lit yet stay dark and lit ones go out
-// within the stream's own drop-out time.
-function drawCell(cell, age, x, y, glyphWidth, out) {
+// From stopAt (the reveal, or the moment a column makes way for an answer
+// drop), cells that were not lit yet stay dark and lit ones go out within the
+// stream's own drop-out time.
+function drawCell(cell, age, x, y, glyphWidth, out, stopAt = dropOutAt) {
   let left = 1;
-  if (dropOutAt < Infinity) {
-    if (elapsed - age > dropOutAt) return;
-    left = 1 - (elapsed - dropOutAt) / out;
+  if (stopAt < Infinity) {
+    if (elapsed - age > stopAt) return;
+    left = 1 - (elapsed - stopAt) / out;
     if (left <= 0) return;
   }
   if (age >= cell.nextSwitch) {
@@ -190,7 +193,7 @@ function draw(delta) {
       const cell = column.cells[row];
       if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
       if (cell.blank) continue;
-      drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth, column.out);
+      drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth, column.out, Math.min(column.quietAt, dropOutAt));
     }
   }
   drawLanders(glyphWidth);
@@ -262,6 +265,14 @@ export function landText(targets, onLand) {
         landedAt: null
       });
     });
+    // Each answer drop takes the place of a background stream, which drops out
+    // as the answer drop starts, so the rain stays about as dense as before.
+    const quiet = columns.filter(column => column.quietAt === Infinity);
+    for (const drop of landers) {
+      if (!quiet.length) break;
+      const column = quiet.splice(Math.floor(Math.random() * quiet.length), 1)[0];
+      column.quietAt = drop.start;
+    }
     landing = {onLand, resolve};
     if (!landers.length || motion.matches || document.hidden || !raining) {
       finishLanding(true);
