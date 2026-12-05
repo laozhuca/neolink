@@ -150,12 +150,37 @@ function loadCpu(pipeline) {
   return pipeline('text-generation', model, {device: 'wasm', dtype: 'q8', progress_callback: report});
 }
 
+// huggingface.co is blocked in some places, mainland China among them. When it
+// does not answer in time, the model comes from hf-mirror.com, a community
+// mirror of the same files. A copy already in the browser cache is used as is.
+const mirror = 'https://hf-mirror.com/';
+async function chooseHost(env) {
+  const probe = `${env.remoteHost}${model}/resolve/main/config.json`;
+  const cached = await caches.open('transformers-cache').then(cache => cache.match(probe)).catch(() => null);
+  if (cached || await answers(probe, 5000)) return;
+  console.warn('huggingface.co did not answer; loading the model from', mirror);
+  env.remoteHost = mirror;
+}
+
+async function answers(url, timeout) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), timeout);
+  try {
+    return (await fetch(url, {method: 'HEAD', cache: 'no-store', signal: stop.signal})).ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Load once; a failed load is tried again with the next message.
 function load() {
   loader ??= (async () => {
     const {pipeline, env} = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
     env.allowLocalModels = false;
     env.backends.onnx.wasm.numThreads = 1;
+    await chooseHost(env);
     generator = await loadGenerator(pipeline);
   })().catch(error => {
     loader = undefined;
