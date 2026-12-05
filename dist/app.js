@@ -86,9 +86,33 @@ async function finish(text) {
   }
 }
 // The prompt appears once the model is ready, or with the error if it is not.
+// When a browser runs out of memory preparing the model (iPhone Safari does), it
+// kills the page. A mark left from the last visit means that happened: from
+// then on this browser loads the smaller model.
+const crashMark = 'neolink-preparing';
+const smallMark = 'neolink-small-model';
+function remember(key, value) {
+  try {
+    if (value) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {}
+}
+function recall(key) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+if (recall(crashMark)) {
+  remember(smallMark, true);
+  remember(crashMark, false);
+}
+
 function doneLoading(error) {
   if (!loading) return;
   loading = false;
+  remember(crashMark, false);
   document.documentElement.classList.remove('loading');
   if (error) {
     reply.textContent = error;
@@ -105,13 +129,16 @@ function showProgress(share) {
   progress.setAttribute('aria-valuenow', percent);
   progress.lastChild.textContent = percent + '%';
   progress.classList.toggle('full', percent >= 100);
+  // Downloaded; preparing the model is what can run out of memory.
+  if (loading && percent >= 100) remember(crashMark, true);
 }
 
 function startWorker() {
   // iPhones and iPads run the model on the CPU: their WebGPU runs out of memory.
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  worker = new Worker(new URL('./model.js?v=13' + (apple ? '&cpu' : ''), import.meta.url), {type: 'module'});
+  const options = (apple ? '&cpu' : '') + (recall(smallMark) ? '&small' : '');
+  worker = new Worker(new URL('./model.js?v=14' + options, import.meta.url), {type: 'module'});
   worker.onmessage = ({data}) => {
     if (typeof data.progress === 'number') showProgress(data.progress);
     else if (data.ready) doneLoading();
