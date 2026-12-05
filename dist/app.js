@@ -103,6 +103,7 @@ function showProgress(share) {
   const percent = Math.round(share * 100);
   progress.style.setProperty('--loaded', share);
   progress.setAttribute('aria-valuenow', percent);
+  progress.lastChild.textContent = percent + '%';
   progress.classList.toggle('full', percent >= 100);
 }
 
@@ -127,11 +128,10 @@ function startWorker() {
   };
 }
 
-// Load the model as soon as the page opens; the rain plays meanwhile.
+// Load the model as soon as the page opens, behind the loading horizon.
 try {
   startWorker();
   worker.postMessage({load: true});
-  setRainActive(true);
 } catch (error) {
   doneLoading(error.message);
 }
