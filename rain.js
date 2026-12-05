@@ -57,6 +57,8 @@ let landers = [];
 // The prompt resolves into rain as it is sent: each character turns into the
 // head of a stream that falls from its place, the reverse of an answer drop.
 const letterFade = 0.3;
+// Characters turn to rain one by one over this long, at random moments.
+const dissolveSpread = 1.4;
 let leavers = [];
 let landing = null;
 
@@ -315,7 +317,7 @@ export function dissolveText(targets) {
       top: target.y,
       speed: column ? column.speed : random(7, 15),
       blankChance: column ? column.blankChance : 0.25,
-      start: elapsed + random(0, 0.35),
+      start: elapsed + random(0, dissolveSpread),
       out: random(...dropOut),
       cells: Array.from({length: count}, () => ({pass: null}))
     };
