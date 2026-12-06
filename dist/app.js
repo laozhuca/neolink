@@ -203,12 +203,8 @@ function askBrowser(text) {
   worker.postMessage([{role: 'user', content: text}]);
 }
 
-if (useServer) {
-  // Wake the server while the visitor reads and types: it sleeps when idle,
-  // and starting takes about a second.
-  fetch(replyServer.replace(/\/reply$/, '/health'), {cache: 'no-store'}).catch(() => {});
-  doneLoading();
-} else {
+function loadBrowserModel() {
+  useServer = false;
   // Ask the browser to keep the saved model rather than clear it under pressure.
   navigator.storage?.persist?.().catch(() => {});
   // Load the model as soon as the page opens, behind the loading horizon.
@@ -219,6 +215,25 @@ if (useServer) {
     doneLoading(error.message);
   }
 }
+
+// Before showing the prompt, check that the server can be reached. This also
+// wakes it, as it sleeps when idle. Where it is blocked or down, load the
+// browser model at once rather than make the first message wait for it.
+async function serverAnswers() {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 4000);
+  try {
+    const response = await fetch(replyServer.replace(/\/reply$/, '/health'), {cache: 'no-store', signal: stop.signal});
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+if (useServer) serverAnswers().then(ok => (ok ? doneLoading() : loadBrowserModel()));
+else loadBrowserModel();
 
 form.addEventListener('submit', event => {
   event.preventDefault();
