@@ -135,6 +135,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
+        # The page calls this on open to wake the server; it is free and unlimited.
         if self.path == "/health":
             self._send(200, {"ok": True})
         else:
