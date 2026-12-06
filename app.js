@@ -173,15 +173,48 @@ function startWorker() {
   };
 }
 
-// Ask the browser to keep the saved model rather than clear it under pressure.
-navigator.storage?.persist?.().catch(() => {});
+// Replies come from NeoLink's reply server (server/, DeepSeek V4 Flash), so
+// nothing has to be downloaded. When it cannot be reached, as where it is
+// blocked, the model is loaded into the browser instead and answers from then on.
+const replyServer = '';
+let useServer = Boolean(replyServer);
 
-// Load the model as soon as the page opens, behind the loading horizon.
-try {
-  startWorker();
-  worker.postMessage({load: true});
-} catch (error) {
-  doneLoading(error.message);
+async function askServer(text) {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 20000);
+  try {
+    // A plain-text body needs no permission round trip before the request.
+    const response = await fetch(replyServer, {method: 'POST', body: text, signal: stop.signal});
+    const data = await response.json();
+    if (response.ok && data.answer) return data.answer;
+    // Too many messages or too long: the server's own words say so.
+    if (response.status === 429 || response.status === 413) return data.error;
+  } catch {
+  } finally {
+    clearTimeout(timer);
+  }
+  return null;
+}
+
+// The rain keeps falling while the browser model loads, then it answers.
+function askBrowser(text) {
+  useServer = false;
+  if (!worker) startWorker();
+  worker.postMessage([{role: 'user', content: text}]);
+}
+
+if (useServer) {
+  doneLoading();
+} else {
+  // Ask the browser to keep the saved model rather than clear it under pressure.
+  navigator.storage?.persist?.().catch(() => {});
+  // Load the model as soon as the page opens, behind the loading horizon.
+  try {
+    startWorker();
+    worker.postMessage({load: true});
+  } catch (error) {
+    doneLoading(error.message);
+  }
 }
 
 form.addEventListener('submit', event => {
@@ -189,14 +222,18 @@ form.addEventListener('submit', event => {
   const text = input.value.trim();
   if (!text || loading || reply.getAttribute('aria-busy') === 'true') return;
   try {
-    if (!worker) startWorker();
+    if (!useServer && !worker) startWorker();
     // On touch screens, put the keyboard away while the agent thinks.
     if (matchMedia('(pointer: coarse)').matches) input.blur();
     const leaving = promptCharacters();
     setBusy(true);
     dissolveText(leaving);
     reply.textContent = '';
-    worker.postMessage([{role: 'user', content: text}]);
+    if (useServer) {
+      askServer(text).then(answer => (answer ? finish(answer) : askBrowser(text)));
+    } else {
+      worker.postMessage([{role: 'user', content: text}]);
+    }
     input.value = '';
     positionCursor();
   } catch (error) {
