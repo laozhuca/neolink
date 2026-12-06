@@ -176,7 +176,7 @@ function startWorker() {
 // Replies come from NeoLink's reply server (server/, DeepSeek V4 Flash), so
 // nothing has to be downloaded. When it cannot be reached, as where it is
 // blocked, the model is loaded into the browser instead and answers from then on.
-const replyServer = '';
+const replyServer = 'https://neolink-oracle-14883962202.us-central1.run.app/reply';
 let useServer = Boolean(replyServer);
 
 async function askServer(text) {
