@@ -204,6 +204,9 @@ function askBrowser(text) {
 }
 
 if (useServer) {
+  // Wake the server while the visitor reads and types: it sleeps when idle,
+  // and starting takes about a second.
+  fetch(replyServer.replace(/\/reply$/, '/health'), {cache: 'no-store'}).catch(() => {});
   doneLoading();
 } else {
   // Ask the browser to keep the saved model rather than clear it under pressure.
