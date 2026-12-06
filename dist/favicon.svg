@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Three streams of code rain, each with a pale head and a fading green tail. -->
+  <defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.6" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="64" height="64" rx="12" fill="#000"/>
+  <g filter="url(#glow)" font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-weight="700" font-size="19" text-anchor="middle" fill="#5cda84">
+    <text x="13" y="19" opacity=".3">ア</text>
+    <text x="13" y="38" opacity=".7">7</text>
+    <text x="13" y="57" fill="#bbffdb">ネ</text>
+    <text x="32" y="19" opacity=".6">ハ</text>
+    <text x="32" y="38" fill="#bbffdb">1</text>
+    <text x="51" y="38" opacity=".35">0</text>
+    <text x="51" y="57" fill="#bbffdb">ミ</text>
+  </g>
+</svg>
