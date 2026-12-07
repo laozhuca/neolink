@@ -216,9 +216,9 @@ function loadBrowserModel() {
   }
 }
 
-// Before showing the prompt, check that the server can be reached. This also
-// wakes it, as it sleeps when idle. Where it is blocked or down, load the
-// browser model at once rather than make the first message wait for it.
+// Check that the server can be reached, which also wakes it, as it sleeps
+// when idle. Where it is blocked or down, load the browser model at once
+// rather than make the first message wait for the server.
 async function serverAnswers() {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 4000);
@@ -232,8 +232,25 @@ async function serverAnswers() {
   }
 }
 
-if (useServer) serverAnswers().then(ok => (ok ? doneLoading() : loadBrowserModel()));
-else loadBrowserModel();
+let serverCheck;
+if (useServer) {
+  // Show the prompt at once; only where the server cannot be reached does the
+  // loading horizon come back.
+  serverCheck = serverAnswers();
+  doneLoading();
+  serverCheck.then(ok => {
+    if (ok) return;
+    useServer = false;
+    // A message already sent loads the model while the rain falls.
+    if (reply.getAttribute('aria-busy') === 'true') return;
+    loading = true;
+    document.documentElement.classList.add('loading');
+    input.blur();
+    loadBrowserModel();
+  });
+} else {
+  loadBrowserModel();
+}
 
 form.addEventListener('submit', event => {
   event.preventDefault();
@@ -248,7 +265,9 @@ form.addEventListener('submit', event => {
     dissolveText(leaving);
     reply.textContent = '';
     if (useServer) {
-      askServer(text).then(answer => (answer ? finish(answer) : askBrowser(text)));
+      serverCheck
+        .then(ok => (ok ? askServer(text) : null))
+        .then(answer => (answer ? finish(answer) : askBrowser(text)));
     } else {
       worker.postMessage([{role: 'user', content: text}]);
     }
