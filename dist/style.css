@@ -37,6 +37,8 @@ output:empty { display: none; }
 /* Downloaded: the model is still being prepared. */
 #progress.full > div { animation: prepare 1.2s ease-in-out infinite alternate; }
 @keyframes prepare { to { opacity: .55; } }
-.loading #progress { display: block; }
+/* It appears only after a moment, so a page that is ready at once never shows it. */
+.loading #progress { display: block; animation: horizon-in .3s .4s both; }
+@keyframes horizon-in { from { opacity: 0; } }
 .loading form { display: none; }
 @media (prefers-reduced-motion: reduce) { #cursor, output .landed, #progress.full > div { animation: none; } #progress > div { transition: none; } }
