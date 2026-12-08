@@ -1,5 +1,5 @@
 import {setRainActive, landText, dissolveText, onDrop} from './rain.js?v=25';
-import {startThinkingSound, stopThinkingSound, dropSound, muted, setMuted} from './sound.js?v=3';
+import {startThinkingSound, stopThinkingSound, dropSound, muted, setMuted} from './sound.js?v=4';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
