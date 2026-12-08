@@ -1,4 +1,5 @@
-import {setRainActive, landText, dissolveText} from './rain.js?v=24';
+import {setRainActive, landText, dissolveText, onDrop} from './rain.js?v=25';
+import {startThinkingSound, stopThinkingSound, dropSound, muted, setMuted} from './sound.js?v=2';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -13,7 +14,24 @@ function setBusy(active) {
   // The prompt cursor disappears while the code rains.
   document.documentElement.classList.toggle('busy', active);
   setRainActive(active);
+  if (active) startThinkingSound();
+  else stopThinkingSound();
 }
+onDrop(dropSound);
+
+// The speaker button turns the sound on and off, remembered per browser.
+const soundButton = document.querySelector('#sound');
+function showSound() {
+  soundButton.setAttribute('aria-pressed', String(!muted));
+  soundButton.title = muted ? 'Sound off' : 'Sound on';
+}
+soundButton.addEventListener('click', () => {
+  setMuted(!muted);
+  showSound();
+  // On touch screens, focusing the prompt would bring up the keyboard.
+  if (!matchMedia('(pointer: coarse)').matches) focusPrompt();
+});
+showSound();
 
 function positionCursor() {
   measure.textContent = input.value.slice(0, input.selectionEnd);
