@@ -1,5 +1,4 @@
 import {setRainActive, landText, dissolveText} from './rain.js?v=24';
-import {startRainSound, stopRainSound, landSound, muted, setMuted} from './sound.js?v=1';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -14,25 +13,7 @@ function setBusy(active) {
   // The prompt cursor disappears while the code rains.
   document.documentElement.classList.toggle('busy', active);
   setRainActive(active);
-  if (active) startRainSound();
-  else stopRainSound();
 }
-
-// The speaker button turns the rain's sound on and off, remembered per browser.
-const soundButton = document.querySelector('#sound');
-function showSound() {
-  soundButton.setAttribute('aria-pressed', String(!muted));
-  soundButton.title = muted ? 'Sound off' : 'Sound on';
-}
-soundButton.addEventListener('click', () => {
-  setMuted(!muted);
-  showSound();
-  // Turned on while the rain falls: it is heard at once.
-  if (!muted && reply.getAttribute('aria-busy') === 'true') startRainSound();
-  // On touch screens, focusing the prompt would bring up the keyboard.
-  if (!matchMedia('(pointer: coarse)').matches) focusPrompt();
-});
-showSound();
 
 function positionCursor() {
   measure.textContent = input.value.slice(0, input.selectionEnd);
@@ -106,10 +87,7 @@ async function formFromRain(text) {
     span.className = 'pending';
     targets.push({x: rect.left + (rect.width - spacing) / 2, y: (rect.top + rect.bottom) / 2, span});
   }
-  await landText(targets, target => {
-    target.span.className = 'landed';
-    landSound();
-  });
+  await landText(targets, target => { target.span.className = 'landed'; });
 }
 
 let latest = 0;
