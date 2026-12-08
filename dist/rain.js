@@ -61,6 +61,43 @@ const letterFade = 0.3;
 const dissolveSpread = 1.4;
 let leavers = [];
 let landing = null;
+// While idle, a lone stream falls down the screen now and then.
+let wanderers = [];
+// Every so often while nothing else happens, one stream falls down a random
+// column. It makes no sound.
+export function idleDrop() {
+  if (raining || motion.matches || document.hidden || !width) return;
+  const offset = columnOffset();
+  const count = Math.max(1, Math.floor((width - offset) / pitch));
+  wanderers.push({
+    x: offset + Math.floor(random(0, count)) * pitch,
+    speed: random(7, 15),
+    blankChance: random(0.12, 0.42),
+    start: elapsed,
+    cells: Array.from({length: Math.ceil(height / rowHeight)}, () => ({pass: null}))
+  });
+  if (!canvas.classList.contains('active')) {
+    canvas.classList.add('active');
+    schedule();
+  }
+}
+
+function drawWanderers(glyphWidth) {
+  wanderers = wanderers.filter(drop => elapsed - drop.start < drop.cells.length / drop.speed + holdTime + fadeTime);
+  for (const drop of wanderers) {
+    const time = elapsed - drop.start;
+    for (let j = 0; j < drop.cells.length; j++) {
+      const age = time - j / drop.speed;
+      if (age < 0) break;
+      if (age >= holdTime + fadeTime) continue;
+      const cell = drop.cells[j];
+      if (cell.pass === null) startCell(cell, 0, drop.blankChance);
+      if (cell.blank) continue;
+      drawCell(cell, age, drop.x - glyphWidth / 2, j * rowHeight, glyphWidth, dropOut[1], Infinity);
+    }
+  }
+}
+
 // Told of each drop as it starts to fall, with its place across the screen
 // from 0 (left) to 1 (right).
 let dropListener = null;
@@ -148,7 +185,10 @@ function resize() {
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   // A drain in progress simply ends; there is no layout to finish it in.
-  if (!raining) canvas.classList.remove('active');
+  if (!raining) {
+    wanderers = [];
+    canvas.classList.remove('active');
+  }
   // Text at or above 16px keeps iOS Safari from zooming when the prompt gets focus.
   rowHeight = Math.max(16 * tileHeight / atlasFontSize, Math.min(40, height / 25.5));
   root.style.setProperty('--rain-font-size', `${rowHeight * atlasFontSize / tileHeight}px`);
@@ -226,7 +266,10 @@ function draw(delta) {
   }
   drawLeavers(glyphWidth);
   drawLanders(glyphWidth);
-  if (elapsed >= dropOutAt + dropOut[1]) canvas.classList.remove('active');
+  drawWanderers(glyphWidth);
+  // Rest once the rain has drained (or never fell) and no lone stream is falling.
+  const drained = !raining && (dropOutAt === Infinity || elapsed >= dropOutAt + dropOut[1]);
+  if (drained && !wanderers.length) canvas.classList.remove('active');
 }
 
 function drawLeavers(glyphWidth) {
@@ -416,6 +459,7 @@ export function setRainActive(active) {
     dropOutAt = Infinity;
     finishLanding(true);
     leavers = [];
+    wanderers = [];
     canvas.classList.add('active');
     resetColumns();
   } else {
