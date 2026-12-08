@@ -61,6 +61,15 @@ const letterFade = 0.3;
 const dissolveSpread = 1.4;
 let leavers = [];
 let landing = null;
+// Told of each drop as it starts to fall, with its place across the screen
+// from 0 (left) to 1 (right).
+let dropListener = null;
+export function onDrop(listener) {
+  dropListener = listener;
+}
+function dropStarts(x) {
+  if (dropListener && raining && !motion.matches) dropListener(x / width);
+}
 
 function makeColumn(x, rows) {
   const speed = random(7, 15);
@@ -206,7 +215,11 @@ function draw(delta) {
       if (column.claims.some(([top, bottom]) => centre > top && centre < bottom)) continue;
 
       const cell = column.cells[row];
-      if (cell.pass !== pass) startCell(cell, pass, column.blankChance);
+      if (cell.pass !== pass) {
+        startCell(cell, pass, column.blankChance);
+        // A new stream starts at the top of the column.
+        if (row === 0 && elapsed < Math.min(column.quietAt, dropOutAt)) dropStarts(column.x);
+      }
       if (cell.blank) continue;
       drawCell(cell, age, column.x - glyphWidth / 2, row * rowHeight, glyphWidth, column.out, Math.min(column.quietAt, dropOutAt));
     }
@@ -244,7 +257,10 @@ function drawLeavers(glyphWidth) {
       if (cell.pass === null) {
         startCell(cell, 0, drop.blankChance);
         // The first cell always shows, so each character visibly turns to code.
-        if (j === 0) cell.blank = false;
+        if (j === 0) {
+          cell.blank = false;
+          dropStarts(drop.x);
+        }
       }
       if (cell.blank) continue;
       drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth, drop.out);
@@ -273,7 +289,10 @@ function drawLanders(glyphWidth) {
       }
       if (age >= holdTime + fadeTime) continue;
       const cell = drop.cells[j];
-      if (cell.pass === null) startCell(cell, 0, drop.blankChance);
+      if (cell.pass === null) {
+        startCell(cell, 0, drop.blankChance);
+        if (j === 0) dropStarts(drop.x);
+      }
       if (cell.blank) continue;
       drawCell(cell, age, drop.x - glyphWidth / 2, drop.top + j * rowHeight - rowHeight / 2, glyphWidth, drop.out);
     }
