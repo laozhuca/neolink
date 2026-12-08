@@ -1,4 +1,4 @@
-import {setRainActive, landText, dissolveText, onDrop} from './rain.js?v=25';
+import {setRainActive, landText, dissolveText, onDrop, idleDrop} from './rain.js?v=26';
 import {startThinkingSound, stopThinkingSound, dropSound, muted, setMuted} from './sound.js?v=4';
 
 const input = document.querySelector('#prompt');
@@ -18,6 +18,18 @@ function setBusy(active) {
   else stopThinkingSound();
 }
 onDrop(dropSound);
+
+// While nothing happens, a lone stream of code falls every 10 to 20 s.
+let idleTimer;
+function idleLater() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (!loading && reply.getAttribute('aria-busy') !== 'true') idleDrop();
+    idleLater();
+  }, 10000 + Math.random() * 10000);
+}
+for (const event of ['keydown', 'input', 'pointerdown']) document.addEventListener(event, idleLater);
+idleLater();
 
 // The speaker button turns the sound on and off, remembered per browser.
 const soundButton = document.querySelector('#sound');
