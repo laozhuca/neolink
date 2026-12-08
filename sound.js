@@ -38,7 +38,7 @@ export function rainVoices(ctx, output) {
 
   let bed = null;
   return {
-    // The background: a steady, dark C minor chord with a flat sixth, through
+    // The background: a steady, dark G minor chord with a flat sixth, through
     // a low filter, over a quiet low rumble. Its level only fades in and out.
     start(time, fade = 1.5) {
       this.stop(time, 0.05);
@@ -53,12 +53,12 @@ export function rainVoices(ctx, output) {
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 400;
+      filter.frequency.value = 320;
       filter.Q.value = 0.7;
       filter.connect(rise);
       // One voice per note: two slightly out of tune would beat against each
       // other and make the level rise and fall.
-      for (const [note, level] of [[36, 0.042], [48, 0.085], [51, 0.057], [55, 0.05], [56, 0.02], [60, 0.034], [63, 0.023]]) {
+      for (const [note, level] of [[31, 0.042], [43, 0.085], [46, 0.057], [50, 0.05], [51, 0.02], [55, 0.034], [58, 0.023]]) {
         const voice = ctx.createOscillator();
         voice.type = 'sawtooth';
         voice.frequency.value = hz(note);
@@ -68,7 +68,7 @@ export function rainVoices(ctx, output) {
         sources.push(voice);
       }
       const sub = ctx.createOscillator();
-      sub.frequency.value = hz(24);
+      sub.frequency.value = hz(19);
       const subLevel = ctx.createGain();
       subLevel.gain.value = 0.01;
       sub.connect(subLevel).connect(rise);
