@@ -8,7 +8,7 @@
   <link rel="icon" href="./favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <title>NeoLink</title>
-  <link rel="stylesheet" href="./style.css?v=16">
+  <link rel="stylesheet" href="./style.css?v=17">
 </head>
 <body>
   <canvas id="rain" aria-hidden="true"></canvas>
@@ -19,8 +19,11 @@
       <span id="measure" aria-hidden="true"></span>
       <span id="cursor" aria-hidden="true"></span>
     </form>
+    <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M4 9h4l5-4v14l-5-4H4z"/><path class="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg>
+    </button>
     <output id="reply" aria-label="NeoLink response" aria-live="polite"></output>
   </main>
-  <script type="module" src="./app.js?v=47"></script>
+  <script type="module" src="./app.js?v=48"></script>
 </body>
 </html>
