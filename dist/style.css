@@ -14,7 +14,7 @@ body { margin: 0; }
 #rain:not(.active) { visibility: hidden; }
 main { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; padding: max(22px, env(safe-area-inset-top)) clamp(18px, 3vw, 54px) max(22px, env(safe-area-inset-bottom)); }
 form, output { transform: scaleY(var(--rain-stretch-y)); }
-form { transform-origin: top left; position: relative; overflow: hidden; pointer-events: auto; margin-right: 34px; }
+form { transform-origin: top left; position: relative; overflow: hidden; pointer-events: auto; }
 input, #measure, output { font: inherit; font-variant-ligatures: none; font-kerning: none; letter-spacing: calc(var(--rain-pitch) - 1ch); }
 input { width: 100%; height: 1.65em; padding: 0; border: 0; border-radius: 0; outline: none; background: transparent; caret-color: transparent; }
 input, output { color: var(--rain-ink); text-shadow: var(--glyph-glow); }
@@ -42,11 +42,3 @@ output:empty { display: none; }
 @keyframes horizon-in { from { opacity: 0; } }
 .loading form { display: none; }
 @media (prefers-reduced-motion: reduce) { #cursor, output .landed, #progress.full > div { animation: none; } #progress > div { transition: none; } }
-/* Sound on or off, in the top right corner. */
-#sound { position: fixed; top: max(14px, env(safe-area-inset-top)); right: clamp(10px, 2vw, 40px); width: 40px; height: 40px; padding: 8px; border: 0; background: none; cursor: pointer; pointer-events: auto; opacity: .45; transition: opacity .2s; }
-#sound:hover, #sound:focus-visible { opacity: 1; }
-#sound:focus-visible { outline: 1px solid var(--rain-glow); }
-#sound svg { width: 100%; height: 100%; fill: none; stroke: var(--rain-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px var(--rain-glow)); }
-#sound .speaker { fill: var(--rain-ink); }
-#sound[aria-pressed="true"] .cross, #sound[aria-pressed="false"] .waves { display: none; }
-.loading #sound { display: none; }
