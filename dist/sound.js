@@ -38,9 +38,8 @@ export function rainVoices(ctx, output) {
 
   let bed = null;
   return {
-    // The background: C minor with a dark flat sixth, each note two slightly
-    // detuned voices, through a low filter that opens and closes slowly,
-    // pulsing about once every 1.6 s over a quiet swelling rumble.
+    // The background: a steady, dark C minor chord with a flat sixth, through
+    // a low filter, over a quiet low rumble. Its level only fades in and out.
     start(time, fade = 1.5) {
       this.stop(time, 0.05);
       // Fading in and fading out each have their own gain, so neither has to
@@ -55,42 +54,25 @@ export function rainVoices(ctx, output) {
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 400;
-      filter.Q.value = 2;
-      const sweep = ctx.createOscillator();
-      sweep.frequency.value = 0.07;
-      const sweepDepth = ctx.createGain();
-      sweepDepth.gain.value = 140;
-      sweep.connect(sweepDepth).connect(filter.frequency);
-      const pulse = ctx.createGain();
-      pulse.gain.value = 0.75;
-      const throb = ctx.createOscillator();
-      throb.frequency.value = 0.61;
-      const throbDepth = ctx.createGain();
-      throbDepth.gain.value = 0.25;
-      throb.connect(throbDepth).connect(pulse.gain);
-      filter.connect(pulse).connect(rise);
-      for (const [note, level] of [[36, 0.03], [48, 0.06], [51, 0.04], [55, 0.035], [56, 0.014], [60, 0.024], [63, 0.016]]) {
-        for (const cents of [-7, 7]) {
-          const voice = ctx.createOscillator();
-          voice.type = 'sawtooth';
-          voice.frequency.value = hz(note);
-          voice.detune.value = cents + (Math.random() - 0.5) * 4;
-          const gain = ctx.createGain();
-          gain.gain.value = level;
-          voice.connect(gain).connect(filter);
-          sources.push(voice);
-        }
+      filter.Q.value = 0.7;
+      filter.connect(rise);
+      // One voice per note: two slightly out of tune would beat against each
+      // other and make the level rise and fall.
+      for (const [note, level] of [[36, 0.042], [48, 0.085], [51, 0.057], [55, 0.05], [56, 0.02], [60, 0.034], [63, 0.023]]) {
+        const voice = ctx.createOscillator();
+        voice.type = 'sawtooth';
+        voice.frequency.value = hz(note);
+        const gain = ctx.createGain();
+        gain.gain.value = level;
+        voice.connect(gain).connect(filter);
+        sources.push(voice);
       }
       const sub = ctx.createOscillator();
       sub.frequency.value = hz(24);
       const subLevel = ctx.createGain();
       subLevel.gain.value = 0.01;
-      const swell = ctx.createOscillator();
-      swell.frequency.value = 0.15;
-      const swellDepth = ctx.createGain();
-      swellDepth.gain.value = 0.008;
-      swell.connect(swellDepth).connect(subLevel.gain);
       sub.connect(subLevel).connect(rise);
+      sources.push(sub);
 
       // The electric whine: always faintly there, swelling when a drop
       // sounds.
@@ -117,7 +99,6 @@ export function rainVoices(ctx, output) {
       }
       current.connect(charge).connect(lean).connect(fall);
 
-      sources.push(sweep, throb, sub, swell);
       for (const node of sources) node.start(time);
       bed = {fall, sources, charge, lean};
     },
