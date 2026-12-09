@@ -41,14 +41,17 @@ function glowAnswer(breath) {
   const box = reply.getBoundingClientRect();
   const lasting = breath.rise + breath.hold + breath.fall / 2;
   for (const span of reply.children) {
-    if (!span.textContent.trim() || Math.random() >= 0.08) continue;
+    if (!span.textContent.trim() || Math.random() >= 0.12) continue;
     const rect = span.getBoundingClientRect();
     if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
+    // Near white with a wide, layered halo, held briefly at its brightest.
+    const flare = {color: '#f4fff8', textShadow: `0 0 ${size / 12}px #fff, 0 0 ${size / 5}px ${tip}, 0 0 ${size / 2.5}px ${glow}, 0 0 ${size * 0.8}px ${glow}, 0 0 ${size * 1.5}px ${glow}`};
     span.animate([
       {},
-      {color: tip, textShadow: `0 0 ${size / 10}px ${tip}, 0 0 ${size / 4}px ${glow}, 0 0 ${size / 2}px ${glow}, 0 0 ${size}px ${glow}`, offset: 0.5},
+      {...flare, offset: 0.35},
+      {...flare, offset: 0.6},
       {}
-    ], {duration: 450 + Math.random() * 500, delay: Math.random() * lasting * 1000, easing: 'ease-in-out'});
+    ], {duration: 800 + Math.random() * 600, delay: Math.random() * lasting * 1000, easing: 'ease-in-out'});
   }
 }
 
