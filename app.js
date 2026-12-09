@@ -19,6 +19,39 @@ function setBusy(active) {
 }
 onDrop(dropSound);
 
+// During a breath, a few letters of the answer flare like the rain's glyphs.
+function glowAnswer(breath) {
+  const style = getComputedStyle(document.documentElement);
+  const tip = style.getPropertyValue('--rain-tip').trim();
+  const glow = style.getPropertyValue('--rain-glow').trim();
+  const size = parseFloat(style.getPropertyValue('--rain-font-size')) || 18;
+  // The answer is plain text once it has landed: give each letter its own
+  // span, which lays out the same, unless some of it is selected.
+  if (!reply.firstElementChild && reply.textContent.trim()) {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.containsNode(reply, true)) return;
+    const scroll = reply.scrollTop;
+    reply.replaceChildren(...splitCharacters(reply.textContent).map(character => {
+      const span = document.createElement('span');
+      span.textContent = character;
+      return span;
+    }));
+    reply.scrollTop = scroll;
+  }
+  const box = reply.getBoundingClientRect();
+  const lasting = breath.rise + breath.hold + breath.fall / 2;
+  for (const span of reply.children) {
+    if (!span.textContent.trim() || Math.random() >= 0.08) continue;
+    const rect = span.getBoundingClientRect();
+    if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
+    span.animate([
+      {},
+      {color: tip, textShadow: `0 0 ${size / 10}px ${tip}, 0 0 ${size / 4}px ${glow}, 0 0 ${size / 2}px ${glow}, 0 0 ${size}px ${glow}`, offset: 0.5},
+      {}
+    ], {duration: 450 + Math.random() * 500, delay: Math.random() * lasting * 1000, easing: 'ease-in-out'});
+  }
+}
+
 // While nothing happens, the screen breathes every 10 to 20 s.
 let idleTimer;
 function idleLater() {
@@ -26,7 +59,10 @@ function idleLater() {
   idleTimer = setTimeout(() => {
     if (!loading && reply.getAttribute('aria-busy') !== 'true') {
       const breath = idleBreath();
-      if (breath) breathSound(breath.place, breath.rise, breath.hold, breath.fall);
+      if (breath) {
+        breathSound(breath.place, breath.rise, breath.hold, breath.fall);
+        glowAnswer(breath);
+      }
     }
     idleLater();
   }, 10000 + Math.random() * 10000);
