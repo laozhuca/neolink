@@ -61,43 +61,65 @@ const letterFade = 0.3;
 const dissolveSpread = 1.4;
 let leavers = [];
 let landing = null;
-// While idle, a lone stream falls down the screen now and then.
-let wanderers = [];
-// Every so often while nothing else happens, one stream falls down a random
-// column.
-// Returns where it falls (0 left, 1 right) and how long it takes, or nothing.
-export function idleDrop() {
-  if (raining || motion.matches || document.hidden || !width) return null;
+// While idle, now and then the whole screen breathes: a still matrix of the
+// rain's glyphs, flickering in place like the rain, lights up and dims away.
+// Its brightness is a 2D Gaussian around a random point.
+const inhale = 1.2;
+const pause = 0.3;
+const exhale = 1.6;
+let breath = null;
+const ease = t => t * t * (3 - 2 * t);
+
+// Returns where the breath is centred (0 left, 1 right) and its timing in
+// seconds, or nothing.
+export function idleBreath() {
+  if (raining || breath || motion.matches || document.hidden || !width) return null;
   const offset = columnOffset();
-  const count = Math.max(1, Math.floor((width - offset) / pitch));
-  const drop = {
-    x: offset + Math.floor(random(0, count)) * pitch,
-    speed: random(7, 15),
-    blankChance: random(0.12, 0.42),
-    start: elapsed,
-    cells: Array.from({length: Math.ceil(height / rowHeight)}, () => ({pass: null}))
-  };
-  wanderers.push(drop);
+  const rows = Math.ceil(height / rowHeight);
+  const cx = random(0, width);
+  const cy = random(0, height);
+  const sigma = Math.hypot(width, height) * random(0.1, 0.16);
+  const blankChance = random(0.2, 0.35);
+  const cells = [];
+  for (let x = offset; x < width; x += pitch) {
+    for (let row = 0; row < rows; row++) {
+      if (Math.random() < blankChance) continue;
+      const y = row * rowHeight;
+      const d2 = (x - cx) ** 2 + (y + rowHeight / 2 - cy) ** 2;
+      const glow = Math.exp(-d2 / (2 * sigma * sigma));
+      if (glow < 0.02) continue;
+      const switchInterval = Math.random() < 0.5 ? random(0.2, 0.42) : Infinity;
+      cells.push({x, y, glyph: Math.floor(random(0, symbols.length)), light: glow * random(0.75, 1), switchInterval, nextSwitch: switchInterval});
+    }
+  }
+  breath = {start: elapsed, cells};
   if (!canvas.classList.contains('active')) {
     canvas.classList.add('active');
     schedule();
   }
-  return {place: drop.x / width, length: drop.cells.length / drop.speed};
+  return {place: cx / width, rise: inhale, hold: pause, fall: exhale};
 }
 
-function drawWanderers(glyphWidth) {
-  wanderers = wanderers.filter(drop => elapsed - drop.start < drop.cells.length / drop.speed + holdTime + fadeTime);
-  for (const drop of wanderers) {
-    const time = elapsed - drop.start;
-    for (let j = 0; j < drop.cells.length; j++) {
-      const age = time - j / drop.speed;
-      if (age < 0) break;
-      if (age >= holdTime + fadeTime) continue;
-      const cell = drop.cells[j];
-      if (cell.pass === null) startCell(cell, 0, drop.blankChance);
-      if (cell.blank) continue;
-      drawCell(cell, age, drop.x - glyphWidth / 2, j * rowHeight, glyphWidth, dropOut[1], Infinity);
+function drawBreath(glyphWidth) {
+  if (!breath) return;
+  const t = elapsed - breath.start;
+  let level;
+  if (t < inhale) level = ease(t / inhale);
+  else if (t < inhale + pause) level = 1;
+  else if (t < inhale + pause + exhale) level = 1 - ease((t - inhale - pause) / exhale);
+  else {
+    breath = null;
+    return;
+  }
+  for (const cell of breath.cells) {
+    // Like the rain, a glyph may flicker to another now and then.
+    if (t >= cell.nextSwitch) {
+      cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
+      cell.nextSwitch = t + cell.switchInterval;
     }
+    // At its fullest, the centre glows softly, below the rain's brightness.
+    ctx.globalAlpha = level * cell.light * 0.6;
+    ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight, cell.x - glyphWidth / 2, cell.y, glyphWidth, rowHeight);
   }
 }
 
@@ -189,7 +211,7 @@ function resize() {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   // A drain in progress simply ends; there is no layout to finish it in.
   if (!raining) {
-    wanderers = [];
+    breath = null;
     canvas.classList.remove('active');
   }
   // Text at or above 16px keeps iOS Safari from zooming when the prompt gets focus.
@@ -269,10 +291,10 @@ function draw(delta) {
   }
   drawLeavers(glyphWidth);
   drawLanders(glyphWidth);
-  drawWanderers(glyphWidth);
-  // Rest once the rain has drained (or never fell) and no lone stream is falling.
+  drawBreath(glyphWidth);
+  // Rest once the rain has drained (or never fell) and no breath is under way.
   const drained = !raining && (dropOutAt === Infinity || elapsed >= dropOutAt + dropOut[1]);
-  if (drained && !wanderers.length) canvas.classList.remove('active');
+  if (drained && !breath) canvas.classList.remove('active');
 }
 
 function drawLeavers(glyphWidth) {
@@ -462,7 +484,7 @@ export function setRainActive(active) {
     dropOutAt = Infinity;
     finishLanding(true);
     leavers = [];
-    wanderers = [];
+    breath = null;
     canvas.classList.add('active');
     resetColumns();
   } else {
