@@ -24,6 +24,10 @@ form:not(:focus-within) #cursor { animation: none; background: transparent; bord
 @keyframes blink { 50% { opacity: 0; } }
 .busy #cursor { visibility: hidden; }
 output .pending { opacity: 0; }
+/* During an idle breath a letter may show a rain glyph in its place. */
+output [data-glyph] { position: relative; -webkit-text-fill-color: transparent; text-shadow: none; }
+output [data-glyph]::after { content: attr(data-glyph); position: absolute; left: 50%; top: 0; transform: translateX(-50%); -webkit-text-fill-color: var(--rain-ink); color: var(--rain-ink); text-shadow: var(--glyph-glow); letter-spacing: 0; pointer-events: none; }
+output [data-wide]::after { transform: translateX(-50%) scaleX(.6); }
 /* A letter flashes pale as its drop lands, like the leading edge of a stream. */
 output .landed { animation: land .25s ease-out; }
 @keyframes land { from { color: var(--rain-tip); text-shadow: 0 0 calc(var(--rain-font-size, 18px) / 4) var(--rain-glow); } }
