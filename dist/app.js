@@ -1,4 +1,4 @@
-import {setRainActive, landText, dissolveText, onDrop, idleBreath} from './rain.js?v=30';
+import {setRainActive, landText, dissolveText, onDrop, idleBreath, symbols} from './rain.js?v=31';
 import {startThinkingSound, stopThinkingSound, dropSound, breathSound, unlockSound, muted, setMuted} from './sound.js?v=6';
 
 const input = document.querySelector('#prompt');
@@ -52,6 +52,36 @@ function glowAnswer(breath) {
       {...flare, offset: 0.6},
       {}
     ], {duration: 800 + Math.random() * 600, delay: Math.random() * lasting * 1000, easing: 'ease-in-out'});
+  }
+  switchAnswer(breath, box);
+}
+
+// During a breath, a few letters of the answer also turn into rain glyphs that
+// flicker in place, then switch back before the breath ends. The glyph is
+// drawn over the hidden letter, so the text itself never changes.
+function switchAnswer(breath, box) {
+  const total = (breath.rise + breath.hold + breath.fall) * 1000;
+  for (const span of reply.children) {
+    // Letters already set to glow this breath are left as they are.
+    if (!span.textContent.trim() || span.getAnimations().length || Math.random() >= 0.1) continue;
+    const rect = span.getBoundingClientRect();
+    if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
+    const length = 600 + Math.random() * 1000;
+    const start = Math.random() * (total - length);
+    const end = start + length;
+    const flicker = 200 + Math.random() * 220;
+    const show = () => {
+      const glyph = symbols[Math.floor(Math.random() * symbols.length)];
+      span.dataset.glyph = glyph;
+      // Katakana are wide: squeeze them into the letter's cell, as the rain does.
+      span.toggleAttribute('data-wide', glyph.charCodeAt(0) > 0x2fff);
+    };
+    setTimeout(show, start);
+    for (let t = start + flicker; t < end - 60; t += flicker) setTimeout(show, t);
+    setTimeout(() => {
+      delete span.dataset.glyph;
+      delete span.dataset.wide;
+    }, end);
   }
 }
 

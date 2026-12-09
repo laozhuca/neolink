@@ -1,7 +1,7 @@
 const canvas = document.querySelector('#rain');
 const ctx = canvas.getContext('2d', {alpha: false});
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const symbols = Array.from('アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789:.*+-<>="');
+export const symbols = Array.from('アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789:.*+-<>="');
 const random = (min, max) => min + Math.random() * (max - min);
 
 // Keep a little black space around the ink so the glow fits between rows.
