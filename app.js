@@ -1,5 +1,5 @@
-import {setRainActive, landText, dissolveText, onDrop, idleDrop} from './rain.js?v=26';
-import {startThinkingSound, stopThinkingSound, dropSound, muted, setMuted} from './sound.js?v=4';
+import {setRainActive, landText, dissolveText, onDrop, idleDrop} from './rain.js?v=27';
+import {startThinkingSound, stopThinkingSound, dropSound, streamSound, unlockSound, muted, setMuted} from './sound.js?v=5';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -24,11 +24,16 @@ let idleTimer;
 function idleLater() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
-    if (!loading && reply.getAttribute('aria-busy') !== 'true') idleDrop();
+    if (!loading && reply.getAttribute('aria-busy') !== 'true') {
+      const stream = idleDrop();
+      if (stream) streamSound(stream.place, stream.length);
+    }
     idleLater();
   }, 10000 + Math.random() * 10000);
 }
 for (const event of ['keydown', 'input', 'pointerdown']) document.addEventListener(event, idleLater);
+// Browsers allow sound only after a click, tap or key press.
+for (const event of ['keydown', 'pointerdown']) document.addEventListener(event, unlockSound);
 idleLater();
 
 // The speaker button turns the sound on and off, remembered per browser.

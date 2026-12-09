@@ -1,6 +1,6 @@
-// The sound of the code rain, made in the browser, in two parts: a dark,
-// slowly pulsing chord that fades in while the agent thinks, and an electric
-// whine that swells whenever one of a random few drops starts to fall.
+// The sound of the code rain, made in the browser: a dark chord that fades in
+// while the agent thinks, and an electric whine that swells whenever one of a
+// random few drops starts to fall, and with each lone stream while idle.
 
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -12,6 +12,32 @@ const hum = 38.3;
 const whineFloor = 0.02;
 
 export function rainVoices(ctx, output) {
+  // The electric whine: two high tones whose level pulses at the hum and its
+  // double and triple. Returns the node to take it from; its sources go in
+  // the given list, to start and stop.
+  function whine(sources) {
+    const current = ctx.createGain();
+    current.gain.value = 0.45;
+    for (const [multiple, depth] of [[1, 0.2], [2, 0.3], [3, 0.25]]) {
+      const pulse = ctx.createOscillator();
+      pulse.frequency.value = hum * multiple;
+      const amount = ctx.createGain();
+      amount.gain.value = depth;
+      pulse.connect(amount).connect(current.gain);
+      sources.push(pulse);
+    }
+    for (const [frequency, level] of [[whinePitches[0], 1], [whinePitches[1], 1.1]]) {
+      const tone = ctx.createOscillator();
+      tone.frequency.value = frequency;
+      const gain = ctx.createGain();
+      gain.gain.value = level;
+      tone.connect(gain).connect(current);
+      sources.push(tone);
+    }
+    return current;
+  }
+  const pan = place => Math.max(-1, Math.min(1, place * 1.2 - 0.6));
+
   const master = ctx.createGain();
   master.gain.value = 1;
   const limiter = ctx.createDynamicsCompressor();
@@ -79,24 +105,7 @@ export function rainVoices(ctx, output) {
       const charge = ctx.createGain();
       charge.gain.value = whineFloor;
       const lean = ctx.createStereoPanner();
-      const current = ctx.createGain();
-      current.gain.value = 0.45;
-      for (const [multiple, depth] of [[1, 0.2], [2, 0.3], [3, 0.25]]) {
-        const pulse = ctx.createOscillator();
-        pulse.frequency.value = hum * multiple;
-        const amount = ctx.createGain();
-        amount.gain.value = depth;
-        pulse.connect(amount).connect(current.gain);
-        sources.push(pulse);
-      }
-      for (const [frequency, level] of [[whinePitches[0], 1], [whinePitches[1], 1.1]]) {
-        const tone = ctx.createOscillator();
-        tone.frequency.value = frequency;
-        const gain = ctx.createGain();
-        gain.gain.value = level;
-        tone.connect(gain).connect(current);
-        sources.push(tone);
-      }
+      const current = whine(sources);
       current.connect(charge).connect(lean).connect(fall);
 
       for (const node of sources) node.start(time);
@@ -119,7 +128,24 @@ export function rainVoices(ctx, output) {
       const hold = 0.3 + Math.random() * 0.6;
       charge.gain.setTargetAtTime(level, time, rise);
       charge.gain.setTargetAtTime(whineFloor, time + hold, 0.4 + Math.random() * 0.4);
-      lean.pan.setTargetAtTime(Math.max(-1, Math.min(1, place * 1.2 - 0.6)), time, 0.3);
+      lean.pan.setTargetAtTime(pan(place), time, 0.3);
+    },
+    // A lone stream falls while idle: the whine alone swells as it starts,
+    // holds while it falls, and fades as it goes.
+    stream(time, place, length, level = 0.08) {
+      const sources = [];
+      const shape = ctx.createGain();
+      shape.gain.setValueAtTime(0, time);
+      shape.gain.linearRampToValueAtTime(level, time + 0.4);
+      shape.gain.setValueAtTime(level, time + Math.max(0.4, length * 0.7));
+      shape.gain.linearRampToValueAtTime(0, time + length + 1);
+      const side = ctx.createStereoPanner();
+      side.pan.value = pan(place);
+      whine(sources).connect(shape).connect(side).connect(master);
+      for (const node of sources) {
+        node.start(time);
+        node.stop(time + length + 1.05);
+      }
     }
   };
 }
@@ -144,6 +170,18 @@ function ready() {
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return true;
+}
+
+// The first click, tap or key press lets the page make sound from then on,
+// so idle streams can be heard before any message is sent.
+export function unlockSound() {
+  ready();
+}
+
+// A lone stream starts to fall at place (0 left, 1 right), for length seconds.
+export function streamSound(place, length) {
+  if (!ctx || muted || ctx.state !== 'running') return;
+  voices.stream(ctx.currentTime, place, length);
 }
 
 // The agent starts thinking: the background fades in.

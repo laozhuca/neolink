@@ -64,22 +64,25 @@ let landing = null;
 // While idle, a lone stream falls down the screen now and then.
 let wanderers = [];
 // Every so often while nothing else happens, one stream falls down a random
-// column. It makes no sound.
+// column.
+// Returns where it falls (0 left, 1 right) and how long it takes, or nothing.
 export function idleDrop() {
-  if (raining || motion.matches || document.hidden || !width) return;
+  if (raining || motion.matches || document.hidden || !width) return null;
   const offset = columnOffset();
   const count = Math.max(1, Math.floor((width - offset) / pitch));
-  wanderers.push({
+  const drop = {
     x: offset + Math.floor(random(0, count)) * pitch,
     speed: random(7, 15),
     blankChance: random(0.12, 0.42),
     start: elapsed,
     cells: Array.from({length: Math.ceil(height / rowHeight)}, () => ({pass: null}))
-  });
+  };
+  wanderers.push(drop);
   if (!canvas.classList.contains('active')) {
     canvas.classList.add('active');
     schedule();
   }
+  return {place: drop.x / width, length: drop.cells.length / drop.speed};
 }
 
 function drawWanderers(glyphWidth) {
