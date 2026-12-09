@@ -85,9 +85,10 @@ const letterFade = 0.3;
 const dissolveSpread = 1.4;
 let leavers = [];
 let landing = null;
-// While idle, now and then the whole screen breathes: a still matrix of the
-// rain's glyphs, flickering in place like the rain, lights up and dims away.
-// Its brightness is a 2D Gaussian around a random point.
+// While idle, now and then the screen breathes: a 3D lattice of the rain's
+// glyphs, flickering in place like the rain, lights up and dims away while the
+// view turns slowly around it. Its brightness is a 3D Gaussian around a random
+// point inside the lattice.
 const inhale = 1.2;
 const pause = 0.3;
 const exhale = 1.6;
@@ -98,59 +99,92 @@ const ease = t => t * t * (3 - 2 * t);
 // seconds, or nothing.
 export function idleBreath() {
   if (raining || breath || motion.matches || document.hidden || !width) return null;
-  const offset = columnOffset();
-  const rows = Math.ceil(height / rowHeight);
-  const cx = random(0, width);
-  const cy = random(0, height);
-  const sigma = Math.hypot(width, height) * random(0.1, 0.16);
-  const blankChance = random(0.2, 0.35);
+  // A 3D lattice of glyphs seen in perspective. The camera sits at the origin
+  // looking along +z; a glyph at depth f appears at the rain's own size.
+  const f = Math.hypot(width, height) * 0.75;
+  const k = random(1.3, 2.2);                 // depth of the bright centre, in units of f
+  const cz = f * k;
+  const cx = (random(0.15, 0.85) * width - width / 2) * k;
+  const cy = (random(0.15, 0.85) * height - height / 2) * k;
+  const sigma = Math.hypot(width, height) * random(0.1, 0.15) * k;
+  // Wider spacing than the rain's grid, so the layers behind show through.
+  // The glow reaches further in depth than across, so many layers light.
+  const sx = pitch * k * 2.2, sy = rowHeight * k * 1.5, sz = f * 0.42;
+  const depthSigma = sigma * 2.4;
+  const reach = sigma * 2.6;
+  const blankChance = random(0.25, 0.4);
   const cells = [];
-  for (let x = offset; x < width; x += pitch) {
-    for (let row = 0; row < rows; row++) {
-      if (Math.random() < blankChance) continue;
-      const y = row * rowHeight;
-      const d2 = (x - cx) ** 2 + (y + rowHeight / 2 - cy) ** 2;
-      const glow = Math.exp(-d2 / (2 * sigma * sigma));
-      if (glow < 0.02) continue;
-      const switchInterval = Math.random() < 0.5 ? random(0.2, 0.42) : Infinity;
-      // As in the rain, a few glyphs flare during the breath.
-      const flareAt = Math.random() < flareChance ? random(0, inhale + pause + exhale * 0.5) : Infinity;
-      cells.push({x, y, glyph: Math.floor(random(0, symbols.length)), light: glow * random(0.75, 1), switchInterval, nextSwitch: switchInterval, flareAt, flareLength: random(0.45, 0.95)});
+  for (let z = f * 0.5; z < cz + depthSigma * 2.4; z += sz) {
+    // Each layer is shifted at random, so the layers do not line up.
+    const ox = random(0, sx), oy = random(0, sy);
+    for (let x = Math.floor((cx - reach) / sx) * sx + ox; x < cx + reach; x += sx) {
+      for (let y = Math.floor((cy - reach) / sy) * sy + oy; y < cy + reach; y += sy) {
+        if (Math.random() < blankChance) continue;
+        const d2 = (x - cx) ** 2 + (y - cy) ** 2 + ((z - cz) * sigma / depthSigma) ** 2;
+        const glow = Math.exp(-d2 / (2 * sigma * sigma));
+        if (glow < 0.04) continue;
+        const switchInterval = Math.random() < 0.5 ? random(0.2, 0.42) : Infinity;
+        const flareAt = Math.random() < flareChance ? random(0, inhale + pause + exhale * 0.5) : Infinity;
+        cells.push({x, y, z, glyph: Math.floor(random(0, symbols.length)), light: glow * random(0.75, 1), switchInterval, nextSwitch: switchInterval, flareAt, flareLength: random(0.45, 0.95)});
+      }
     }
   }
-  breath = {start: elapsed, cells};
+  // Far glyphs first, so near ones are drawn over them.
+  cells.sort((a, b) => b.z - a.z);
+  // The camera orbits the centre a little and drifts towards it.
+  const turn = random(0.12, 0.2) * (Math.random() < 0.5 ? -1 : 1);
+  const tilt = random(-0.06, 0.06);
+  breath = {start: elapsed, cells, f, cx, cy, cz, turn, tilt, dolly: cz * random(0.18, 0.28)};
   if (!canvas.classList.contains('active')) {
     canvas.classList.add('active');
     schedule();
   }
-  return {place: cx / width, rise: inhale, hold: pause, fall: exhale};
+  return {place: (cx / k + width / 2) / width, rise: inhale, hold: pause, fall: exhale};
 }
 
 function drawBreath(glyphWidth) {
   if (!breath) return;
   const t = elapsed - breath.start;
+  const total = inhale + pause + exhale;
   let level;
   if (t < inhale) level = ease(t / inhale);
   else if (t < inhale + pause) level = 1;
-  else if (t < inhale + pause + exhale) level = 1 - ease((t - inhale - pause) / exhale);
+  else if (t < total) level = 1 - ease((t - inhale - pause) / exhale);
   else {
     breath = null;
     return;
   }
+  const {f, cx, cy, cz} = breath;
+  // Move steadily through the whole breath, so the depth shows as parallax.
+  const u = t / total - 0.5;
+  const yaw = breath.turn * u, pitchAngle = breath.tilt * u;
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosP = Math.cos(pitchAngle), sinP = Math.sin(pitchAngle);
+  const forward = breath.dolly * (u + 0.5);
   for (const cell of breath.cells) {
-    // Like the rain, a glyph may flicker to another now and then.
     if (t >= cell.nextSwitch) {
       cell.glyph = (cell.glyph + Math.floor(random(1, symbols.length))) % symbols.length;
       cell.nextSwitch = t + cell.switchInterval;
     }
-    // At its fullest, the centre glows softly, below the rain's brightness.
-    ctx.globalAlpha = level * cell.light * 0.6;
-    ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight, cell.x - glyphWidth / 2, cell.y, glyphWidth, rowHeight);
+    // Turn the lattice about its centre, then look at it from the camera.
+    let x = cell.x - cx, y = cell.y - cy, z = cell.z - cz;
+    [x, z] = [x * cosY + z * sinY, z * cosY - x * sinY];
+    [y, z] = [y * cosP - z * sinP, z * cosP + y * sinP];
+    x += cx; y += cy; z += cz - forward;
+    if (z < f * 0.35) continue;
+    const scale = f / z;
+    // Glyphs too far away to read are left out.
+    if (scale < 0.32) continue;
+    const px = width / 2 + x * scale, py = height / 2 + y * scale;
+    const w = glyphWidth * scale, h = rowHeight * scale;
+    if (px < -w || px > width + w || py < -h || py > height + h) continue;
+    // Far glyphs fade into the dark; glyphs very close to the camera fade too.
+    const fog = Math.min(1, Math.exp(-(z - f) / (f * 3))) * Math.min(1, (z - f * 0.35) / (f * 0.35));
+    ctx.globalAlpha = Math.min(1, level * cell.light * 0.8 * fog);
+    ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight, px - w / 2, py - h / 2, w, h);
     const flare = (t - cell.flareAt) / cell.flareLength;
     if (flare > 0 && flare < 1) {
-      // Brighter towards the centre of the breath, faint at its edges.
-      ctx.globalAlpha = level * Math.min(1, cell.light * 1.5) * Math.sin(Math.PI * flare);
-      ctx.drawImage(glowAtlas, cell.glyph * tileWidth * 2, 0, tileWidth * 2, tileHeight * 2, cell.x - glyphWidth, cell.y - rowHeight / 2, glyphWidth * 2, rowHeight * 2);
+      ctx.globalAlpha = level * Math.min(1, cell.light * 1.5) * Math.sin(Math.PI * flare) * fog;
+      ctx.drawImage(glowAtlas, cell.glyph * tileWidth * 2, 0, tileWidth * 2, tileHeight * 2, px - w, py - h, w * 2, h * 2);
     }
   }
 }
