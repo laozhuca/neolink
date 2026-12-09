@@ -1,6 +1,6 @@
 // The sound of the code rain, made in the browser: a dark chord that fades in
 // while the agent thinks, and an electric whine that swells whenever one of a
-// random few drops starts to fall, and with each lone stream while idle.
+// random few drops starts to fall, and with each breath of the screen while idle.
 
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -130,21 +130,21 @@ export function rainVoices(ctx, output) {
       charge.gain.setTargetAtTime(whineFloor, time + hold, 0.4 + Math.random() * 0.4);
       lean.pan.setTargetAtTime(pan(place), time, 0.3);
     },
-    // A lone stream falls while idle: the whine alone swells as it starts,
-    // holds while it falls, and fades as it goes.
-    stream(time, place, length, level = 0.08) {
+    // The idle breath: the whine alone swells in as the matrix lights up,
+    // holds, and fades as it dims, leaning to where the breath starts.
+    breath(time, place, rise, hold, fall, level = 0.08) {
       const sources = [];
       const shape = ctx.createGain();
       shape.gain.setValueAtTime(0, time);
-      shape.gain.linearRampToValueAtTime(level, time + 0.4);
-      shape.gain.setValueAtTime(level, time + Math.max(0.4, length * 0.7));
-      shape.gain.linearRampToValueAtTime(0, time + length + 1);
+      shape.gain.linearRampToValueAtTime(level, time + rise);
+      shape.gain.setValueAtTime(level, time + rise + hold);
+      shape.gain.linearRampToValueAtTime(0, time + rise + hold + fall);
       const side = ctx.createStereoPanner();
       side.pan.value = pan(place);
       whine(sources).connect(shape).connect(side).connect(master);
       for (const node of sources) {
         node.start(time);
-        node.stop(time + length + 1.05);
+        node.stop(time + rise + hold + fall + 0.05);
       }
     }
   };
@@ -178,10 +178,10 @@ export function unlockSound() {
   ready();
 }
 
-// A lone stream starts to fall at place (0 left, 1 right), for length seconds.
-export function streamSound(place, length) {
+// The screen breathes while idle, starting at place (0 left, 1 right).
+export function breathSound(place, rise, hold, fall) {
   if (!ctx || muted || ctx.state !== 'running') return;
-  voices.stream(ctx.currentTime, place, length);
+  voices.breath(ctx.currentTime, place, rise, hold, fall);
 }
 
 // The agent starts thinking: the background fades in.

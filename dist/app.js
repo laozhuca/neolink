@@ -1,5 +1,5 @@
-import {setRainActive, landText, dissolveText, onDrop, idleDrop} from './rain.js?v=27';
-import {startThinkingSound, stopThinkingSound, dropSound, streamSound, unlockSound, muted, setMuted} from './sound.js?v=5';
+import {setRainActive, landText, dissolveText, onDrop, idleBreath} from './rain.js?v=28';
+import {startThinkingSound, stopThinkingSound, dropSound, breathSound, unlockSound, muted, setMuted} from './sound.js?v=6';
 
 const input = document.querySelector('#prompt');
 const reply = document.querySelector('#reply');
@@ -19,14 +19,14 @@ function setBusy(active) {
 }
 onDrop(dropSound);
 
-// While nothing happens, a lone stream of code falls every 10 to 20 s.
+// While nothing happens, the screen breathes every 10 to 20 s.
 let idleTimer;
 function idleLater() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     if (!loading && reply.getAttribute('aria-busy') !== 'true') {
-      const stream = idleDrop();
-      if (stream) streamSound(stream.place, stream.length);
+      const breath = idleBreath();
+      if (breath) breathSound(breath.place, breath.rise, breath.hold, breath.fall);
     }
     idleLater();
   }, 10000 + Math.random() * 10000);
