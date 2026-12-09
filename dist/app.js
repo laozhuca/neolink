@@ -1,4 +1,4 @@
-import {setRainActive, landText, dissolveText, onDrop, idleBreath} from './rain.js?v=29';
+import {setRainActive, landText, dissolveText, onDrop, idleBreath} from './rain.js?v=30';
 import {startThinkingSound, stopThinkingSound, dropSound, breathSound, unlockSound, muted, setMuted} from './sound.js?v=6';
 
 const input = document.querySelector('#prompt');
