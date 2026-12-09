@@ -113,7 +113,9 @@ export function idleBreath() {
       const glow = Math.exp(-d2 / (2 * sigma * sigma));
       if (glow < 0.02) continue;
       const switchInterval = Math.random() < 0.5 ? random(0.2, 0.42) : Infinity;
-      cells.push({x, y, glyph: Math.floor(random(0, symbols.length)), light: glow * random(0.75, 1), switchInterval, nextSwitch: switchInterval});
+      // As in the rain, a few glyphs flare during the breath.
+      const flareAt = Math.random() < flareChance ? random(0, inhale + pause + exhale * 0.5) : Infinity;
+      cells.push({x, y, glyph: Math.floor(random(0, symbols.length)), light: glow * random(0.75, 1), switchInterval, nextSwitch: switchInterval, flareAt, flareLength: random(0.45, 0.95)});
     }
   }
   breath = {start: elapsed, cells};
@@ -144,6 +146,12 @@ function drawBreath(glyphWidth) {
     // At its fullest, the centre glows softly, below the rain's brightness.
     ctx.globalAlpha = level * cell.light * 0.6;
     ctx.drawImage(atlas, cell.glyph * tileWidth, 0, tileWidth, tileHeight, cell.x - glyphWidth / 2, cell.y, glyphWidth, rowHeight);
+    const flare = (t - cell.flareAt) / cell.flareLength;
+    if (flare > 0 && flare < 1) {
+      // Brighter towards the centre of the breath, faint at its edges.
+      ctx.globalAlpha = level * Math.min(1, cell.light * 1.5) * Math.sin(Math.PI * flare);
+      ctx.drawImage(glowAtlas, cell.glyph * tileWidth * 2, 0, tileWidth * 2, tileHeight * 2, cell.x - glyphWidth, cell.y - rowHeight / 2, glyphWidth * 2, rowHeight * 2);
+    }
   }
 }
 
