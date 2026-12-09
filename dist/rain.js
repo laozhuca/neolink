@@ -31,6 +31,30 @@ ink.textBaseline = 'middle';
   });
 });
 
+// A few glyphs flare now and then: a pale glyph with a wide glow, drawn
+// from tiles twice the size so the glow is not cut off.
+const glowAtlas = document.createElement('canvas');
+glowAtlas.width = symbols.length * tileWidth * 2;
+glowAtlas.height = tileHeight * 2;
+const glowInk = glowAtlas.getContext('2d');
+glowInk.font = ink.font;
+glowInk.textAlign = 'center';
+glowInk.textBaseline = 'middle';
+glowInk.fillStyle = type.getPropertyValue('--rain-tip').trim();
+glowInk.shadowColor = type.getPropertyValue('--rain-glow').trim();
+symbols.forEach((glyph, i) => {
+  // Stacked passes: a wide halo, then tighter ones, for a bright core.
+  for (const blur of [10, 10, 10, 5, 5, 2]) {
+    glowInk.save();
+    glowInk.shadowBlur = blur;
+    glowInk.translate((i + 0.5) * tileWidth * 2, tileHeight);
+    glowInk.scale(i % 3 === 0 ? -1 : 1, stretchY);
+    glowInk.fillText(glyph, 0, 0, 12);
+    glowInk.restore();
+  }
+});
+const flareChance = 0.05;
+
 const fadeInTime = 0.1;
 const holdTime = 1.4;
 const fadeTime = 1.8;
@@ -154,6 +178,9 @@ function startCell(cell, pass, blankChance) {
   cell.light = random(0.85, 1);
   cell.switchInterval = Math.random() < 0.5 ? random(0.2, 0.42) : Infinity;
   cell.nextSwitch = cell.switchInterval;
+  // Now and then a glyph flares while it is lit.
+  cell.flareAt = Math.random() < flareChance ? random(0.05, holdTime) : Infinity;
+  cell.flareLength = random(0.45, 0.95);
 }
 
 // Draw one lit cell: it appears, holds, fades, and may flicker to a new glyph.
@@ -180,6 +207,13 @@ function drawCell(cell, age, x, y, glyphWidth, out, stopAt = dropOutAt) {
   if (age < edgeTime) {
     ctx.globalAlpha = left * appearance * (1 - age / edgeTime);
     ctx.drawImage(atlas, cell.glyph * tileWidth, tileHeight, tileWidth, tileHeight, x, y, glyphWidth, rowHeight);
+  }
+
+  // A flaring glyph swells to a bright glow and back.
+  const flare = (age - cell.flareAt) / cell.flareLength;
+  if (flare > 0 && flare < 1) {
+    ctx.globalAlpha = left * Math.sin(Math.PI * flare) * (1 - fade * fade);
+    ctx.drawImage(glowAtlas, cell.glyph * tileWidth * 2, 0, tileWidth * 2, tileHeight * 2, x - glyphWidth / 2, y - rowHeight / 2, glyphWidth * 2, rowHeight * 2);
   }
 }
 
